@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from backend.core.bandit import LinUCBBandit
 from backend.core.cache import SemanticCache
@@ -68,12 +69,15 @@ class AppState:
             use_bandit=True,
         )
         self.sse_queues: dict[str, asyncio.Queue[SSENodeEvent]] = {}
+        self._warmup_task: asyncio.Task[Any] | None = None
 
     async def startup(self) -> None:
         await self.repo.init()
         saved_bandit = await self.repo.load_bandit_state()
         if saved_bandit is not None:
             self.bandit.load_state(saved_bandit)
+        # Warm MiniLM embedder in background thread so first request does not stall
+        self._warmup_task = asyncio.create_task(asyncio.to_thread(self.estimator._get_embedder))
 
     async def shutdown(self) -> None:
         await self.repo.save_bandit_state(self.bandit.to_state())
