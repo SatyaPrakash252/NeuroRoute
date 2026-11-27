@@ -1,0 +1,79 @@
+"""NeuroRoute — Native /api/route endpoint returning full trace + RouteReceipt."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+
+from backend.api.deps import get_app_state
+from backend.core.types import RouteRequest, RouteResponse, SSENodeEvent
+
+router = APIRouter()
+
+MAX_QUERY_CHARS = 16000
+
+
+@router.post("/api/route", response_model=RouteResponse)
+async def route_query(req: RouteRequest) -> RouteResponse:
+    if not req.messages:
+        raise HTTPException(status_code=400, detail="messages must not be empty")
+
+    # Extract latest user message text
+    last_msg = req.messages[-1]
+    raw_content = last_msg.get("content", "")
+    if isinstance(raw_content, list):
+        query_text = " ".join(
+            str(part.get("text", ""))
+            for part in raw_content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ).strip()
+    else:
+        query_text = str(raw_content).strip()
+
+    if not query_text:
+        raise HTTPException(status_code=400, detail="Empty query text")
+    if len(query_text) > MAX_QUERY_CHARS:
+        raise HTTPException(
+            status_code=413, detail=f"Query exceeds max length ({MAX_QUERY_CHARS} chars)"
+        )
+
+    state = get_app_state()
+    req_id = req.request_id or uuid.uuid4().hex[:16]
+    policy = req.policy or state.policy
+    queue = state.get_sse_queue(req_id)
+
+    async def _emit(event: SSENodeEvent) -> None:
+        if not queue.full():
+            await queue.put(event)
+
+    receipt = await state.orchestrator.handle(
+        query=query_text,
+        request_id=req_id,
+        budget=req.budget,
+        policy=policy,
+        messages=req.messages,
+        event_callback=_emit,
+    )
+
+    await state.repo.save_receipt(receipt)
+
+    primary_model = "neuroroute-auto"
+    for nr in receipt.node_results:
+        if nr.model_id:
+            primary_model = nr.model_id
+            break
+
+    return RouteResponse(
+        request_id=receipt.request_id,
+        answer=receipt.answer or "",
+        receipt=receipt,
+        model=primary_model,
+    )
+
+
+@router.get("/api/receipts")
+async def list_receipts(limit: int = 20) -> list[dict[str, Any]]:
+    state = get_app_state()
+    return await state.repo.list_recent_receipts(limit=min(limit, 100))

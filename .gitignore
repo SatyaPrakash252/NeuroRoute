@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vercel/
+
+# Data (large files - download via script)
+bench/datasets/raw/
+*.parquet
+*.arrow
+
+# Models (downloaded at runtime)
+models/
+*.onnx
+
+# SQLite databases (created at runtime)
+*.db
+*.sqlite
+*.sqlite3
+
+# But DO track benchmark results (small JSON files)
+!bench/results/*.json
+!bench/results/**/*.json

@@ -1,0 +1,121 @@
+"""NeuroRoute — Self-consistency node (k-sample majority/similarity voting)."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections import Counter
+from typing import Any
+
+from backend.core.config import load_tier_configs
+from backend.core.types import (
+    DAGNode,
+    NodeResult,
+    NodeSignals,
+    NodeStatus,
+    NodeType,
+    Tier,
+)
+from backend.providers.base import CompletionRequest
+from backend.providers.key_pool import KeyPool
+
+
+def _normalize_short_answer(text: str) -> str:
+    """Extract normalized final token/number/phrase for agreement voting."""
+    nums = re.findall(r"-?\d+(?:\.\d+)?", text.replace(",", ""))
+    if nums:
+        return str(nums[-1])
+    # Otherwise last sentence stripped
+    lines = [ln.strip().lower() for ln in text.strip().splitlines() if ln.strip()]
+    return re.sub(r"[^\w\s]", "", lines[-1])[:80] if lines else ""
+
+
+def make_self_consistency_runner(key_pool: KeyPool) -> Any:
+    """Create a k-sample self-consistency node runner."""
+    tier_configs = load_tier_configs()
+
+    async def run_sc_node(node: DAGNode, deps: dict[str, NodeResult]) -> NodeResult:
+        k = int(node.config.get("k", 3))
+        tier = node.tier or Tier.T2
+        tier_cfg = tier_configs.get(tier)
+        if tier_cfg is None:
+            return NodeResult(
+                id=node.id,
+                type=NodeType.SELF_CONSISTENCY,
+                status=NodeStatus.ERROR,
+                error=f"Unknown tier: {tier}",
+            )
+
+        query = str(node.config.get("query", ""))
+        context_parts = [
+            dep.output
+            for dep in deps.values()
+            if dep.status == NodeStatus.SUCCESS and dep.output and dep.type == NodeType.RETRIEVE
+        ]
+        prompt = (
+            query
+            if not context_parts
+            else f"<retrieved_context>\n{context_parts[0]}\n</retrieved_context>\n\n{query}"
+        )
+
+        provider_name = next(
+            (p for p in tier_cfg.providers if tier_cfg.models.get(p.value)),
+            None,
+        )
+        if provider_name is None:
+            return NodeResult(
+                id=node.id,
+                type=NodeType.SELF_CONSISTENCY,
+                status=NodeStatus.ERROR,
+                error="No providers configured",
+            )
+        model_id = tier_cfg.models[provider_name.value]
+
+        async def _one_sample() -> Any:
+            req = CompletionRequest(
+                messages=[{"role": "user", "content": prompt}],
+                model=model_id,
+                tier=tier,
+                max_tokens=tier_cfg.max_tokens,
+                temperature=0.7,
+            )
+            return await key_pool.execute(req, tier_cfg.providers)
+
+        responses = await asyncio.gather(*[_one_sample() for _ in range(k)])
+        ok_resps = [r for r in responses if r.ok and r.content]
+        if not ok_resps:
+            return NodeResult(
+                id=node.id,
+                type=NodeType.SELF_CONSISTENCY,
+                status=NodeStatus.ERROR,
+                error=responses[0].error if responses else "All samples failed",
+            )
+
+        sigs = [_normalize_short_answer(r.content) for r in ok_resps]
+        counts = Counter(sigs)
+        winner_sig, winner_count = counts.most_common(1)[0]
+        agreement = winner_count / len(ok_resps)
+        chosen = next(r for r, s in zip(ok_resps, sigs, strict=False) if s == winner_sig)
+
+        total_in = sum(r.tokens_in for r in ok_resps)
+        total_out = sum(r.tokens_out for r in ok_resps)
+        max_lat = max(r.latency_ms for r in ok_resps)
+        shadow_cost = (total_in / 1_000_000) * tier_cfg.shadow_input_per_1m + (
+            total_out / 1_000_000
+        ) * tier_cfg.shadow_output_per_1m
+
+        return NodeResult(
+            id=node.id,
+            type=NodeType.SELF_CONSISTENCY,
+            status=NodeStatus.SUCCESS,
+            latency_ms=max_lat,
+            tokens_in=total_in,
+            tokens_out=total_out,
+            shadow_cost=round(shadow_cost, 8),
+            output=chosen.content,
+            signals=NodeSignals(agreement=agreement),
+            provider=chosen.provider,
+            model_id=chosen.model,
+        )
+
+    return run_sc_node
