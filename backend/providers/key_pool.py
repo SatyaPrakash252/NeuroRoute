@@ -214,6 +214,7 @@ class KeyPool:
         Tries each provider in order until one succeeds or all are exhausted.
         """
         last_error = "No providers available"
+        saw_rate_limit = False
 
         for provider_name in tier_providers:
             if provider_name not in self._adapters:
@@ -225,6 +226,7 @@ class KeyPool:
 
             rl = self._rate_limiters[provider_name]
             if not rl.consume_request():
+                saw_rate_limit = True
                 continue
 
             adapter = self._adapters[provider_name]
@@ -240,14 +242,21 @@ class KeyPool:
                     response.provider = provider_name
                     return response
                 else:
-                    # Provider returned an error in the response
-                    cb.record_failure(response.error or "Unknown error")
-                    last_error = response.error or "Unknown error"
+                    err_msg = response.error or "Unknown error"
+                    if "429" in err_msg or "rate limit" in err_msg.lower():
+                        # Drain bucket briefly so failover occurs immediately without tripping outage breaker
+                        rl.rpm_bucket.tokens = 0.0
+                        saw_rate_limit = True
+                    else:
+                        cb.record_failure(err_msg)
+                    last_error = err_msg
             except Exception as e:
                 cb.record_failure(str(e))
                 last_error = str(e)
                 logger.warning("Provider %s failed: %s", provider_name.value, str(e)[:200])
 
+        if saw_rate_limit and "rate limit" not in last_error.lower():
+            last_error = f"[429] Rate limited ({last_error})"
         return CompletionResponse(error=f"All providers exhausted: {last_error}")
 
     def get_provider_statuses(self) -> list[ProviderStatus]:

@@ -103,7 +103,7 @@ class Budget(BaseModel):
     max_shadow_cost: float = Field(
         default=0.05, ge=0.0, description="Max shadow $ for this request"
     )
-    max_latency_ms: float = Field(default=5000.0, ge=0.0, description="Max end-to-end latency ms")
+    max_latency_ms: float = Field(default=15000.0, ge=0.0, description="Max end-to-end latency ms")
     max_escalations: int = Field(default=2, ge=0, description="Max escalation steps")
 
 

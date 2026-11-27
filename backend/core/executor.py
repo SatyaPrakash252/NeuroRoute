@@ -233,7 +233,7 @@ class DAGExecutor:
                     runner(node, completed_results),
                     timeout=timeout,
                 )
-                if nr.status == NodeStatus.SUCCESS:
+                if nr.status in (NodeStatus.SUCCESS, NodeStatus.SKIPPED):
                     nr.started_at = time.time()
                     nr.finished_at = time.time()
                     await self._emit(

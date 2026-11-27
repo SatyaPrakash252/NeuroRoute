@@ -174,6 +174,9 @@ class GroqAdapter(ProviderAdapter):
         choice = choices[0]
         message = choice.get("message", {})
         content = message.get("content", "")
+        # GPT-OSS reasoning models put the answer in "reasoning" when "content" is empty
+        if not content and message.get("reasoning"):
+            content = message["reasoning"]
 
         usage = data.get("usage", {})
         tokens_in = usage.get("prompt_tokens", 0)

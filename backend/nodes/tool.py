@@ -143,7 +143,7 @@ async def run_tool_node(node: DAGNode, deps: dict[str, NodeResult]) -> NodeResul
             latency_ms=(time.monotonic() - start) * 1000,
             provider=ProviderName.LOCAL,
             model_id="safe-calculator",
-            error="No arithmetic expression found",
+            output_ref="no_arithmetic_expression",
         )
 
     try:

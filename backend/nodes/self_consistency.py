@@ -58,37 +58,49 @@ def make_self_consistency_runner(key_pool: KeyPool) -> Any:
             else f"<retrieved_context>\n{context_parts[0]}\n</retrieved_context>\n\n{query}"
         )
 
-        provider_name = next(
-            (p for p in tier_cfg.providers if tier_cfg.models.get(p.value)),
-            None,
-        )
-        if provider_name is None:
+        available_providers = [
+            (p, tier_cfg.models[p.value])
+            for p in tier_cfg.providers
+            if tier_cfg.models.get(p.value)
+        ]
+        if not available_providers:
             return NodeResult(
                 id=node.id,
                 type=NodeType.SELF_CONSISTENCY,
                 status=NodeStatus.ERROR,
                 error="No providers configured",
             )
-        model_id = tier_cfg.models[provider_name.value]
 
-        async def _one_sample() -> Any:
-            req = CompletionRequest(
-                messages=[{"role": "user", "content": prompt}],
-                model=model_id,
-                tier=tier,
-                max_tokens=tier_cfg.max_tokens,
-                temperature=0.7,
+        async def _one_sample(sample_idx: int) -> Any:
+            last_resp = None
+            # Rotate start provider across samples to spread free-tier RPM load
+            ordered = (
+                available_providers[sample_idx % len(available_providers) :]
+                + available_providers[: sample_idx % len(available_providers)]
             )
-            return await key_pool.execute(req, tier_cfg.providers)
+            for provider_name, model_id in ordered:
+                req = CompletionRequest(
+                    messages=[{"role": "user", "content": prompt}],
+                    model=model_id,
+                    tier=tier,
+                    max_tokens=tier_cfg.max_tokens,
+                    temperature=0.7,
+                )
+                resp = await key_pool.execute(req, [provider_name])
+                if resp.ok and resp.content:
+                    return resp
+                last_resp = resp
+            return last_resp
 
-        responses = await asyncio.gather(*[_one_sample() for _ in range(k)])
-        ok_resps = [r for r in responses if r.ok and r.content]
+        responses = await asyncio.gather(*[_one_sample(i) for i in range(k)])
+        ok_resps = [r for r in responses if r is not None and r.ok and r.content]
         if not ok_resps:
+            first_err = next((r.error for r in responses if r is not None and r.error), None)
             return NodeResult(
                 id=node.id,
                 type=NodeType.SELF_CONSISTENCY,
                 status=NodeStatus.ERROR,
-                error=responses[0].error if responses else "All samples failed",
+                error=first_err or "All samples failed",
             )
 
         sigs = [_normalize_short_answer(r.content) for r in ok_resps]

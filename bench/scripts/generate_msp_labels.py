@@ -28,7 +28,7 @@ from backend.core.config import get_settings
 from backend.core.estimator import ComplexityEstimator
 from backend.core.executor import DAGExecutor
 from backend.core.pii import get_pii_shield
-from backend.core.planner import PathwayPlanner
+from backend.core.planner import PathwayPlanner, compute_router_entropy
 from backend.core.types import Budget, PolicyDial
 from backend.nodes.registry import build_node_runners
 from backend.providers.setup import build_key_pool
@@ -39,21 +39,26 @@ ROUTER_MODEL_PATH = ARTIFACTS_DIR / "router_model.pkl"
 CALIBRATOR_PATH = ARTIFACTS_DIR / "calibrator.pkl"
 
 
-async def generate_msp_and_train(max_queries: int | None = None) -> dict[str, Any]:
+async def generate_msp_and_train(
+    max_queries: int | None = None, recalibrate_only: bool = False
+) -> dict[str, Any]:
     """Run MSP oracle across train split, fit router, and fit calibrator on val."""
     settings = get_settings()
     key_pool = build_key_pool(settings)
     if not key_pool.get_provider_statuses():
         raise RuntimeError("No provider API keys found in .env for live MSP generation.")
 
-    train_queries = load_split("train", max_queries=max_queries)
+    train_queries = [] if recalibrate_only else load_split("train", max_queries=max_queries)
     val_queries = load_split("val", max_queries=max_queries)
     retriever = load_retriever()
     runners = build_node_runners(key_pool, retriever=retriever)
     executor = DAGExecutor(
         node_runners=runners, default_timeout=float(settings.provider_timeout_seconds)
     )
-    estimator = ComplexityEstimator(use_embeddings=True)
+    estimator = ComplexityEstimator(
+        model_path=ROUTER_MODEL_PATH if recalibrate_only and ROUTER_MODEL_PATH.exists() else None,
+        use_embeddings=True,
+    )
     planner = PathwayPlanner()
     conf_engine = ConfidenceEngine()
     pii = get_pii_shield()
@@ -61,56 +66,60 @@ async def generate_msp_and_train(max_queries: int | None = None) -> dict[str, An
     oracle_records: list[dict[str, Any]] = []
     train_texts: list[str] = []
     train_labels: list[str] = []
+    router_metrics: dict[str, Any] = {"skipped": True}
 
     try:
-        for q in train_queries:
-            safe_q = pii.redact(q.query).redacted_text
-            sig = estimator.estimate(safe_q, has_inline_context=bool(q.context))
+        if not recalibrate_only:
+            for q in train_queries:
+                safe_q = pii.redact(q.query).redacted_text
+                sig = estimator.estimate(safe_q, has_inline_context=bool(q.context))
 
-            chosen_msp = "T3_large_verify"
-            trials: list[dict[str, Any]] = []
-            # Evaluate cheapest-to-most-expensive templates until first correct answer
-            for tmpl in ["T0_cache_tool", "T1_small", "T2_rag_medium", "T3_large_verify"]:
-                plan = planner.build_plan(
-                    request_id=f"msp_{q.id}_{tmpl}",
-                    query=safe_q,
-                    signals=sig,
-                    template_id=tmpl,
-                    budget=Budget(max_shadow_cost=0.5, max_latency_ms=25000.0, max_escalations=0),
-                    policy=PolicyDial(quality_bias=0.5),
-                    inline_context=q.context,
-                )
-                exec_res = await executor.execute(plan)
-                ok, sc = score_query(q, exec_res.final_output)
-                trials.append(
+                chosen_msp = "T3_large_verify"
+                trials: list[dict[str, Any]] = []
+                # Evaluate cheapest-to-most-expensive templates until first correct answer
+                for tmpl in ["T0_cache_tool", "T1_small", "T2_rag_medium", "T3_large_verify"]:
+                    plan = planner.build_plan(
+                        request_id=f"msp_{q.id}_{tmpl}",
+                        query=safe_q,
+                        signals=sig,
+                        template_id=tmpl,
+                        budget=Budget(
+                            max_shadow_cost=0.5, max_latency_ms=25000.0, max_escalations=0
+                        ),
+                        policy=PolicyDial(quality_bias=0.5),
+                        inline_context=q.context,
+                    )
+                    exec_res = await executor.execute(plan)
+                    ok, sc = score_query(q, exec_res.final_output)
+                    trials.append(
+                        {
+                            "template": tmpl,
+                            "correct": ok,
+                            "score": sc,
+                            "cost": exec_res.totals.shadow_cost,
+                            "latency_ms": exec_res.totals.latency_ms,
+                        }
+                    )
+                    if ok:
+                        chosen_msp = tmpl
+                        break
+
+                oracle_records.append(
                     {
-                        "template": tmpl,
-                        "correct": ok,
-                        "score": sc,
-                        "cost": exec_res.totals.shadow_cost,
-                        "latency_ms": exec_res.totals.latency_ms,
+                        "query_id": q.id,
+                        "dataset": q.dataset,
+                        "msp_label": chosen_msp,
+                        "trials": trials,
                     }
                 )
-                if ok:
-                    chosen_msp = tmpl
-                    break
+                train_texts.append(safe_q)
+                train_labels.append(chosen_msp)
 
-            oracle_records.append(
-                {
-                    "query_id": q.id,
-                    "dataset": q.dataset,
-                    "msp_label": chosen_msp,
-                    "trials": trials,
-                }
-            )
-            train_texts.append(safe_q)
-            train_labels.append(chosen_msp)
+            ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+            with open(MSP_LABELS_PATH, "w", encoding="utf-8") as f:
+                json.dump(oracle_records, f, indent=2)
 
-        ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-        with open(MSP_LABELS_PATH, "w", encoding="utf-8") as f:
-            json.dump(oracle_records, f, indent=2)
-
-        router_metrics = estimator.fit(train_texts, train_labels, save_path=ROUTER_MODEL_PATH)
+            router_metrics = estimator.fit(train_texts, train_labels, save_path=ROUTER_MODEL_PATH)
 
         # Calibrate confidence on val split
         val_raw_scores: list[float] = []
@@ -119,6 +128,7 @@ async def generate_msp_and_train(max_queries: int | None = None) -> dict[str, An
             safe_q = pii.redact(q.query).redacted_text
             sig = estimator.estimate(safe_q, has_inline_context=bool(q.context))
             probs = estimator.predict_template_probs(safe_q, embedding=sig.embedding)
+            entropy = compute_router_entropy(probs)
             tmpl = planner.select_template(
                 sig, PolicyDial(quality_bias=0.5), Budget(), learned_probs=probs, query=safe_q
             )
@@ -130,7 +140,7 @@ async def generate_msp_and_train(max_queries: int | None = None) -> dict[str, An
                 inline_context=q.context,
             )
             exec_res = await executor.execute(plan)
-            conf = conf_engine.evaluate(exec_res.node_results)
+            conf = conf_engine.evaluate(exec_res.node_results, router_entropy=entropy)
             ok, _ = score_query(q, exec_res.final_output)
             val_raw_scores.append(conf.raw)
             val_correct.append(1 if ok else 0)
@@ -147,6 +157,9 @@ async def generate_msp_and_train(max_queries: int | None = None) -> dict[str, An
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-queries", type=int, default=None)
+    parser.add_argument("--recalibrate-only", action="store_true")
     args = parser.parse_args()
-    summary = asyncio.run(generate_msp_and_train(max_queries=args.max_queries))
+    summary = asyncio.run(
+        generate_msp_and_train(max_queries=args.max_queries, recalibrate_only=args.recalibrate_only)
+    )
     print(json.dumps(summary, indent=2))

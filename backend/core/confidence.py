@@ -36,6 +36,8 @@ def _extract_signals(
     had_error = False
 
     for nr in node_results.values():
+        if nr.status == NodeStatus.SKIPPED:
+            continue
         if nr.status != NodeStatus.SUCCESS:
             had_error = True
             continue
@@ -96,6 +98,18 @@ class ConfidenceEngine:
         if total_w == 0:
             return 0.5
         raw = weighted_sum / total_w
+        # Unverified single-shot LLM responses lack external corroboration; cap raw below verified ceiling
+        has_corroboration = any(
+            k in components
+            for k in (
+                "verifier_support",
+                "self_consistency",
+                "tool_agreement",
+                "retrieval_grounding",
+            )
+        )
+        if not has_corroboration:
+            raw = min(raw, 0.84)
         # Penalize strongly if verifier explicitly gave low support
         if "verifier_support" in components and components["verifier_support"] < 0.4:
             raw = min(raw, components["verifier_support"] + 0.1)
