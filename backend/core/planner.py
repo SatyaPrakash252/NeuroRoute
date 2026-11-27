@@ -91,9 +91,11 @@ class PathwayPlanner:
         if bandit_template in TEMPLATE_ORDER:
             chosen = bandit_template
         elif learned_probs:
-            # Blend learned probabilities with quality_bias shift
+            # Blend learned probabilities with quality_bias shift and retrieval signal
             best_tmpl = max(learned_probs.items(), key=lambda kv: kv[1])[0]
             chosen = best_tmpl if best_tmpl in TEMPLATE_ORDER else "T2_rag_medium"
+            if chosen == "T1_small" and signals.p_retrieval >= 0.55 and policy.quality_bias >= 0.3:
+                chosen = "T2_rag_medium"
         else:
             # Calibrated heuristic mapping shifted by policy dial
             # quality_bias = 0.0 raises threshold (cheaper), 1.0 lowers threshold (higher quality)

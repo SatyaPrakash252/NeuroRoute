@@ -66,13 +66,15 @@ class LocalRetriever:
         normalized: np.ndarray = vecs / norms
         return normalized
 
-    def add_passages(self, passages: list[Passage]) -> None:
-        """Index a list of passages."""
+    def add_passages(
+        self, passages: list[Passage], vectors: np.ndarray | None = None
+    ) -> np.ndarray | None:
+        """Index a list of passages, optionally using precomputed normalized vectors."""
         if not passages:
-            return
+            return None
         self._passages.extend(passages)
         texts = [f"{p.title}: {p.text}" if p.title else p.text for p in passages]
-        vecs = self.embed_texts(texts)
+        vecs = vectors if vectors is not None else self.embed_texts(texts)
         if vecs is not None:
             try:
                 import faiss
@@ -84,6 +86,7 @@ class LocalRetriever:
             except Exception as exc:
                 logger.warning("FAISS unavailable, using numpy cosine fallback: %s", exc)
                 self._vectors = vecs if self._vectors is None else np.vstack([self._vectors, vecs])
+        return vecs
 
     def search(self, query: str, top_k: int = 3) -> list[tuple[Passage, float]]:
         """Return top-k (Passage, similarity_score) pairs."""
@@ -147,12 +150,12 @@ def make_retrieve_runner(retriever: LocalRetriever) -> Any:
             return NodeResult(
                 id=node.id,
                 type=NodeType.RETRIEVE,
-                status=NodeStatus.SUCCESS,
+                status=NodeStatus.SKIPPED,
                 latency_ms=latency_ms,
                 output="No relevant passages found in local index.",
                 provider=ProviderName.LOCAL,
                 model_id="faiss-minilm",
-                signals=NodeSignals(entailment=0.2),
+                signals=NodeSignals(),
             )
 
         formatted = "\n\n".join(

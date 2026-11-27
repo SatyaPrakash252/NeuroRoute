@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 from typing import Any
+
+import numpy as np
 
 from backend.core.bandit import LinUCBBandit
 from backend.core.cache import SemanticCache
 from backend.core.confidence import ConfidenceEngine
-from backend.core.config import PROJECT_ROOT, Settings, get_settings
+from backend.core.config import DATASETS_DIR, PROJECT_ROOT, Settings, get_settings
 from backend.core.controller import Controller
 from backend.core.estimator import ComplexityEstimator
 from backend.core.executor import DAGExecutor
@@ -17,7 +21,7 @@ from backend.core.planner import PathwayPlanner
 from backend.core.types import PolicyDial, SSENodeEvent
 from backend.db.repository import Repository
 from backend.nodes.registry import build_node_runners
-from backend.nodes.retrieve import LocalRetriever
+from backend.nodes.retrieve import LocalRetriever, Passage
 from backend.providers.key_pool import KeyPool
 from backend.providers.setup import build_key_pool
 
@@ -71,13 +75,43 @@ class AppState:
         self.sse_queues: dict[str, asyncio.Queue[SSENodeEvent]] = {}
         self._warmup_task: asyncio.Task[Any] | None = None
 
+    def _warmup_sync(self) -> None:
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return
+        self.estimator._get_embedder()
+        corpus_path = DATASETS_DIR / "rag_corpus.json"
+        vec_cache_path = PROJECT_ROOT / "bench" / "artifacts" / "rag_vectors.npy"
+        if corpus_path.exists() and not self.retriever._passages:
+            try:
+                with open(corpus_path, encoding="utf-8") as f:
+                    items = json.load(f)
+                passages = [
+                    Passage(
+                        doc_id=str(it.get("doc_id", i)),
+                        title=str(it.get("title", "")),
+                        text=str(it.get("text", "")),
+                    )
+                    for i, it in enumerate(items[:1000])
+                ]
+                cached_vecs: np.ndarray | None = None
+                if vec_cache_path.exists():
+                    loaded = np.load(vec_cache_path)
+                    if loaded.shape[0] == len(passages):
+                        cached_vecs = loaded
+                vecs = self.retriever.add_passages(passages, vectors=cached_vecs)
+                if vecs is not None and cached_vecs is None:
+                    vec_cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    np.save(vec_cache_path, vecs)
+            except Exception:
+                pass
+
     async def startup(self) -> None:
         await self.repo.init()
         saved_bandit = await self.repo.load_bandit_state()
         if saved_bandit is not None:
             self.bandit.load_state(saved_bandit)
-        # Warm MiniLM embedder in background thread so first request does not stall
-        self._warmup_task = asyncio.create_task(asyncio.to_thread(self.estimator._get_embedder))
+        # Warm MiniLM embedder & local RAG index in background thread so first request does not stall
+        self._warmup_task = asyncio.create_task(asyncio.to_thread(self._warmup_sync))
 
     async def shutdown(self) -> None:
         await self.repo.save_bandit_state(self.bandit.to_state())

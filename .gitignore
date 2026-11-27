@@ -51,6 +51,7 @@ bench/datasets/raw/
 # Models (downloaded at runtime)
 models/
 *.onnx
+*.npy
 
 # SQLite databases (created at runtime)
 *.db

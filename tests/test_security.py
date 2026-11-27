@@ -82,3 +82,22 @@ def test_upload_rejects_disallowed_file_type(tmp_path) -> None:
             files={"file": ("malware.exe", b"MZ...", "application/octet-stream")},
         )
         assert r.status_code == 415
+
+
+@pytest.mark.security
+def test_upload_audio_graceful_fallback_without_key(tmp_path, monkeypatch) -> None:
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'up_audio.db'}", groq_api_key=""
+    )
+    set_app_state(AppState(settings=settings))
+    monkeypatch.setattr("backend.api.routes.upload.get_settings", lambda: settings)
+    app = create_app()
+    with TestClient(app) as client:
+        r = client.post(
+            "/api/upload",
+            files={"file": ("clip.wav", b"RIFF....WAVEfmt ", "audio/wav")},
+        )
+        assert r.status_code == 200
+        data = r.json()
+        assert data["modality"] == "audio"
+        assert "GROQ_API_KEY" in data["extracted_text"]

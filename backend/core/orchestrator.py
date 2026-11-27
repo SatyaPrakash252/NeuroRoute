@@ -152,9 +152,16 @@ class NeuroRouteOrchestrator:
         router_entropy = compute_router_entropy(learned_probs)
 
         bandit_arm: str | None = None
-        if self.use_bandit and signals.risk != RiskLevel.HIGH:
+        if self.use_bandit and signals.risk != RiskLevel.HIGH and self.bandit.total_rounds >= 4:
             ctx = signals_to_context(signals, eff_policy)
-            bandit_arm, _ = self.bandit.select_arm(ctx)
+            allowed_arms: list[str] | None = None
+            if (
+                signals.risk == RiskLevel.LOW
+                and signals.difficulty < 0.35
+                and signals.p_retrieval < 0.45
+            ):
+                allowed_arms = ["T1_small", "T2_rag_medium"]
+            bandit_arm, _ = self.bandit.select_arm(ctx, allowed_arms=allowed_arms)
 
         template_id = self.planner.select_template(
             signals=signals,

@@ -41,9 +41,9 @@ export function AboutPage() {
           <div>
             <h3 className="font-semibold text-slate-100">Free-Tier Inference Providers</h3>
             <ul className="mt-1 list-disc space-y-1 pl-4">
-              <li>Google AI Studio: Gemini 2.0 Flash-Lite (T1), Gemini 2.0 Flash (T2/V), Gemini 2.5 Flash (T3)</li>
+              <li>Google AI Studio: Gemini 3.5 Flash-Lite (T1), Gemini 3.5 Flash (T2/V), Gemini 2.5 Flash (T3)</li>
               <li>Groq: GPT-OSS 20B (T1/V), Qwen 3.8 27B (T2), GPT-OSS 120B (T3), Whisper Large V3 (STT)</li>
-              <li>OpenRouter: Qwen 3.8 27B :free (T2/V), Nemotron 3 Ultra :free (T3)</li>
+              <li>OpenRouter: Gemma 4 31B :free (T2), Gemma 4 26B :free (V), Nemotron 3 Ultra :free (T3)</li>
               <li>Local ONNX: all-MiniLM-L6-v2 via FastEmbed (Apache 2.0) + FAISS-cpu + RapidOCR</li>
             </ul>
           </div>

@@ -68,7 +68,7 @@ _SIGNAL_WEIGHTS = {
     "tool_agreement": 0.20,
     "retrieval_grounding": 0.14,
     "logprob_conf": 0.12,
-    "router_certainty": 0.10,
+    "router_certainty": 0.03,
     "execution_health": 0.15,
 }
 

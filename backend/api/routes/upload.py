@@ -6,13 +6,41 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 from fastapi import APIRouter, File, HTTPException, UploadFile
+
+from backend.core.config import get_settings
 
 router = APIRouter()
 
 ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 ALLOWED_AUDIO_TYPES = {"audio/wav", "audio/mpeg", "audio/mp3", "audio/webm", "audio/ogg"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+async def _transcribe_audio(tmp_path: Path, filename: str, content_type: str) -> str:
+    """Transcribe short audio via Groq Whisper Large V3 with graceful fallback."""
+    settings = get_settings()
+    if not settings.groq_api_key:
+        return "[Audio uploaded; set GROQ_API_KEY to enable Whisper Large V3 transcription]"
+
+    url = "https://api.groq.com/openai/v1/audio/transcriptions"
+    headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            with open(tmp_path, "rb") as audio_file:
+                resp = await client.post(
+                    url,
+                    headers=headers,
+                    files={"file": (filename, audio_file, content_type)},
+                    data={"model": "whisper-large-v3"},
+                )
+        if resp.status_code != 200:
+            return f"[STT failed ({resp.status_code}); pass transcript manually]"
+        text = str(resp.json().get("text", "")).strip()
+        return text or "[Empty audio transcript]"
+    except Exception as exc:
+        return f"[STT unavailable: {exc}]"
 
 
 @router.post("/api/upload")
@@ -31,7 +59,8 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
     modality = "image" if content_type in ALLOWED_IMAGE_TYPES else "audio"
     extracted_text = ""
 
-    suffix = Path(file.filename or "upload").suffix or (".png" if modality == "image" else ".wav")
+    safe_name = Path(file.filename or "upload").name
+    suffix = Path(safe_name).suffix or (".png" if modality == "image" else ".wav")
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(raw)
         tmp_path = Path(tmp.name)
@@ -48,12 +77,12 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
             except Exception as exc:
                 extracted_text = f"[OCR unavailable: {exc}]"
         else:
-            extracted_text = "[Audio uploaded; pass transcript or enable Groq Whisper]"
+            extracted_text = await _transcribe_audio(tmp_path, safe_name, content_type)
     finally:
         tmp_path.unlink(missing_ok=True)
 
     return {
-        "filename": Path(file.filename or "upload").name,
+        "filename": safe_name,
         "modality": modality,
         "size_bytes": len(raw),
         "extracted_text": extracted_text,
