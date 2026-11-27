@@ -35,3 +35,20 @@
 - **Choice**: Logistic regression followed by isotonic regression on held-out validation outputs.
 - **Why**: Raw weighted heuristics over verifier/logprob/agreement signals are typically poorly calibrated; two-stage calibration gives well-behaved probabilities for Value-of-Computation stopping and ECE reporting.
 
+## D9. Model Selection (November 2026 Free Tiers)
+- **Choice**: T1 `gemini-3.5-flash-lite` / `gpt-oss-20b`, T2 `gemini-3.5-flash` / `qwen3.8-27b` / `gemma-4-31b-it:free`, T3 `gemini-2.5-flash` (thinking) / `gpt-oss-120b` / `nemotron-3-ultra:free`, V cross-family from `gpt-oss-20b` / `gemini-3.5-flash` / `gemma-4-26b-a4b-it:free`.
+- **Why**: Prior models (`gemini-2.0-flash-lite`, `gemini-2.0-flash`, `gemini-2.5-flash-preview-05-20`) were deprecated by Google as of late Nov 2026. We verified every model via live API calls and confirmed free-tier availability. `gemini-3.1-pro-preview` appeared in the API but had quota=0 on free tier — excluded.
+- **Trade-off**: Free tier imposes strict RPM/RPD limits, so we rotate across 3 providers per tier and use circuit breakers + failover.
+
+## D10. Unverified Confidence Cap at 0.84
+- **Choice**: Raw confidence for single-shot LLM responses without verifier, self-consistency, tool-agreement, or retrieval-grounding signals is capped at 0.84.
+- **Why**: Our calibration curve maps raw ≥ 0.88 → calibrated ≈ 0.99 (appropriate for verified paths). Without the cap, a single uncorroborated LLM response with high `execution_health` and `router_certainty` would score raw ≈ 0.95 → calibrated ≈ 0.99, indistinguishable from a verified answer. Capping at 0.84 (→ calibrated ≈ 0.83) maintains clean separation between verified and unverified confidence bands.
+
+## D11. SKIPPED ≠ ERROR for Optional Tool Nodes
+- **Choice**: When the tool node (calculator) finds no arithmetic expression to evaluate, it returns `SKIPPED` instead of `ERROR`. The DAG executor treats `SKIPPED` like `SUCCESS` for flow control.
+- **Why**: GSM8K word problems rarely contain bare arithmetic expressions. Labeling "no expression found" as an error caused (a) the executor to retry the tool node, (b) the confidence engine to penalize the result, and (c) downstream LLM nodes to stall. SKIPPED correctly signals "this optional branch was not applicable."
+
+## D12. 429 Rate-Limit Drain Instead of Circuit-Breaker Trip
+- **Choice**: HTTP 429 responses drain the provider's RPM bucket to 0 (triggering immediate failover to the next provider) but do NOT count as a circuit-breaker failure.
+- **Why**: Rate limiting is transient — the provider is healthy, just temporarily throttled. Tripping the circuit breaker on 429 would open it for 60 seconds, blocking all requests to a provider that simply needs a brief pause.
+

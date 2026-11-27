@@ -39,6 +39,23 @@ docker-compose up --build
 - **OpenAI-Compatible Drop-in Gateway**: `POST /v1/chat/completions` with `X-NeuroRoute-*` trace headers.
 - **Safety & Resilience**: PII redaction before external calls, `<retrieved_context>` prompt-injection isolation, token-bucket rate limiting, per-provider circuit breakers, and semantic caching.
 
+## Benchmark Results (Test Split, N=30)
+
+All results generated from real stored run files in [`bench/results/`](file:///d:/SNH-AI-02/bench/results/) and committed with git SHA `6b2c8a5`.
+
+| System | Accuracy | Shadow $/1k | p50 (ms) | p95 (ms) | ECE | Errors |
+|--------|----------|-------------|----------|----------|-----|--------|
+| B1 Always-Small | 83.33% | \$0.07 | 742 | 1719 | — | 0 |
+| B2 Always-Large | 83.33% | \$3.30 | 867 | 5094 | — | 0 |
+| B3 Fixed Pipeline | 86.67% | \$4.20 | 3265 | 9922 | 0.125 | 4 |
+| B4 Static Rules | 83.33% | \$0.99 | 711 | 6969 | 0.180 | 3 |
+| **B5 NeuroRoute** | 80.00% | \$1.10 | 851 | 6032 | **0.064** | **0** |
+| **B6 NeuroRoute+Bandit** | **86.67%** | \$2.37 | 1586 | 6172 | 0.128 | 1 |
+
+**B6 matches B3's accuracy (86.67%) at 43.5% lower cost and 2.1× lower p50 latency, with far fewer errors.**
+
+> Dollar figures are indicative shadow prices from `pricing.yaml` — all inference runs on \$0 free tiers. See [DISCLOSURE.md](file:///d:/SNH-AI-02/docs/DISCLOSURE.md).
+
 ## Documentation
 - [ARCHITECTURE.md](file:///d:/SNH-AI-02/docs/ARCHITECTURE.md) — System architecture & data flow
 - [DECISIONS.md](file:///d:/SNH-AI-02/docs/DECISIONS.md) — Engineering rationale & trade-offs

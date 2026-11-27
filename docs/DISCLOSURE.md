@@ -7,9 +7,9 @@
 
 | Provider | Model IDs | Tier Role | Free-Tier Basis | Licence / Terms |
 |---|---|---|---|---|
-| **Google AI Studio** | `gemini-2.0-flash-lite`, `gemini-2.0-flash`, `gemini-2.5-flash-preview-05-20` | T1, T2, T3, V | Free tier (RPM/RPD/TPM caps; no credit card) | Google AI Terms of Service (free-tier prompts may be used for product improvement) |
+| **Google AI Studio** | `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-2.5-flash` (thinking model) | T1, T2, T3, V | Free tier (RPM/RPD/TPM caps; no credit card) | Google AI Terms of Service (free-tier prompts may be used for product improvement) |
 | **Groq** | `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, Whisper Large V3 | T1, T2, T3, V, STT | Free tier (30 RPM, 1000 RPD, 8000 TPM) | Open-weight models (Apache 2.0 / MIT) hosted on GroqCloud |
-| **OpenRouter** | `qwen/qwen3.8-27b:free`, `nvidia/nemotron-3-ultra:free`, `openrouter/free` | T2, T3, V | `$0` free endpoints (~20 RPM, 50–200 RPD) | Individual open-weight model licences + OpenRouter ToS |
+| **OpenRouter** | `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `google/gemma-4-26b-a4b-it:free` | T2, T3, V | `$0` free endpoints (~20 RPM, 50–200 RPD) | Individual open-weight model licences + OpenRouter ToS |
 
 ## 2. Local Models & Embeddings
 
