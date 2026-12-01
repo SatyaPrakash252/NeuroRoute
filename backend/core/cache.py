@@ -46,8 +46,8 @@ class SemanticCache:
         self.total_hits = 0
 
     @staticmethod
-    def _text_key(query: str) -> str:
-        norm = " ".join(query.strip().lower().split())
+    def _text_key(query: str, namespace: str = "global") -> str:
+        norm = f"{namespace}::{' '.join(query.strip().lower().split())}"
         return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:24]
 
     def _evict_expired(self, now: float) -> None:
@@ -59,6 +59,7 @@ class SemanticCache:
         self,
         query: str,
         embedding: list[float] | np.ndarray | None = None,
+        namespace: str = "global",
     ) -> CacheEntry | None:
         """Look up a query by exact normalized match or embedding cosine similarity."""
         if not self.enabled:
@@ -68,7 +69,7 @@ class SemanticCache:
         now = time.monotonic()
         self._evict_expired(now)
 
-        key = self._text_key(query)
+        key = self._text_key(query, namespace=namespace)
         if key in self._entries:
             entry = self._entries[key]
             self._entries.move_to_end(key)
@@ -84,7 +85,10 @@ class SemanticCache:
                 best_key: str | None = None
                 best_sim = -1.0
                 for k, entry in self._entries.items():
-                    if entry.embedding is None:
+                    if (
+                        entry.embedding is None
+                        or entry.metadata.get("namespace", "global") != namespace
+                    ):
                         continue
                     sim = float(np.dot(q_unit, entry.embedding))
                     if sim > best_sim:
@@ -105,6 +109,7 @@ class SemanticCache:
         answer: str,
         embedding: list[float] | np.ndarray | None = None,
         metadata: dict[str, Any] | None = None,
+        namespace: str = "global",
     ) -> None:
         """Insert or refresh a cache entry."""
         if not self.enabled or not answer:
@@ -120,18 +125,20 @@ class SemanticCache:
             if norm > 0:
                 norm_emb = vec / norm
 
-        key = self._text_key(query)
+        key = self._text_key(query, namespace=namespace)
         if key in self._entries:
             del self._entries[key]
         while len(self._entries) >= self.max_entries:
             self._entries.popitem(last=False)
 
+        entry_meta = dict(metadata or {})
+        entry_meta["namespace"] = namespace
         self._entries[key] = CacheEntry(
             key=key,
             query=query,
             answer=answer,
             embedding=norm_emb,
-            metadata=metadata or {},
+            metadata=entry_meta,
             created_at=now,
         )
 

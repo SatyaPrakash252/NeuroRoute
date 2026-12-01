@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from backend.api.deps import get_app_state
+from backend.api.deps import get_app_state, require_api_key
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ async def health() -> dict[str, Any]:
     }
 
 
-@router.get("/api/router/state")
+@router.get("/api/router/state", dependencies=[Depends(require_api_key)])
 async def router_state() -> dict[str, Any]:
     state = get_app_state()
     return {

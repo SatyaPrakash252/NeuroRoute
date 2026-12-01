@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
+import logging
 import os
 from typing import Any
 
 import numpy as np
+from fastapi import HTTPException, Request
 
 from backend.core.bandit import LinUCBBandit
 from backend.core.cache import SemanticCache
@@ -41,8 +45,8 @@ class AppState:
         )
 
         artifacts_dir = PROJECT_ROOT / "bench" / "artifacts"
-        router_model = artifacts_dir / "router_model.pkl"
-        calibrator_file = artifacts_dir / "calibrator.pkl"
+        router_model = artifacts_dir / "router_model.json"
+        calibrator_file = artifacts_dir / "calibrator.json"
 
         self.estimator = ComplexityEstimator(
             model_path=router_model if router_model.exists() else None,
@@ -106,6 +110,10 @@ class AppState:
                 pass
 
     async def startup(self) -> None:
+        if self.settings.is_production and not self.settings.neuroroute_api_key.strip():
+            logging.getLogger(__name__).warning(
+                "NEUROROUTE_ENV=production without NEUROROUTE_API_KEY; endpoints are unauthenticated"
+            )
         await self.repo.init()
         saved_bandit = await self.repo.load_bandit_state()
         if saved_bandit is not None:
@@ -137,3 +145,32 @@ def get_app_state() -> AppState:
 def set_app_state(state: AppState) -> None:
     global _app_state
     _app_state = state
+
+
+def extract_api_key(request: Request) -> str:
+    """Extract bearer/header API key (or SSE query param on /api/stream/)."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    header_key = request.headers.get("x-api-key", "").strip()
+    if header_key:
+        return header_key
+    if request.url.path.startswith("/api/stream/"):
+        return request.query_params.get("api_key", "").strip()
+    return ""
+
+
+async def require_api_key(request: Request) -> str | None:
+    """Enforce NEUROROUTE_API_KEY when configured; returns caller namespace hash or None."""
+    state = get_app_state()
+    expected = state.settings.neuroroute_api_key.strip()
+    if not expected:
+        return None
+    provided = extract_api_key(request)
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return hashlib.sha256(provided.encode("utf-8")).hexdigest()[:16]

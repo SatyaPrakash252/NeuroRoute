@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from backend.api.deps import get_app_state
+from backend.api.deps import get_app_state, require_api_key
 from backend.core.types import RouteRequest, RouteResponse, SSENodeEvent
 
 router = APIRouter()
@@ -16,7 +16,10 @@ MAX_QUERY_CHARS = 16000
 
 
 @router.post("/api/route", response_model=RouteResponse)
-async def route_query(req: RouteRequest) -> RouteResponse:
+async def route_query(
+    req: RouteRequest,
+    caller_ns: Annotated[str | None, Depends(require_api_key)] = None,
+) -> RouteResponse:
     if not req.messages:
         raise HTTPException(status_code=400, detail="messages must not be empty")
 
@@ -55,6 +58,7 @@ async def route_query(req: RouteRequest) -> RouteResponse:
         policy=policy,
         messages=req.messages,
         event_callback=_emit,
+        cache_namespace=caller_ns or "global",
     )
 
     await state.repo.save_receipt(receipt)

@@ -1,63 +1,143 @@
-"""NeuroRoute — In-memory sliding-window rate limiter & input-size guard middleware."""
+"""NeuroRoute — Sliding-window rate limiter & streaming input-size guard middleware."""
 
 from __future__ import annotations
 
 import time
-from collections import defaultdict, deque
-from collections.abc import Callable
-from typing import Any
+from collections import OrderedDict, deque
 
-from fastapi import Request, Response
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAX_BODY_BYTES = 10 * 1024 * 1024  # 10 MB (accommodates image/audio uploads)
 MAX_JSON_BODY_BYTES = 256 * 1024  # 256 KB for text JSON routes
+MAX_TRACKED_IPS = 4096
 
 
-class RateLimitAndSizeMiddleware(BaseHTTPMiddleware):
-    """Enforces per-client RPM limits and request body size bounds."""
+class _PayloadTooLargeError(Exception):
+    """Raised when streamed request bytes exceed the configured route cap."""
 
-    def __init__(self, app: Any, rpm: int = 60) -> None:
-        super().__init__(app)
+
+class RateLimitAndSizeMiddleware:
+    """Pure ASGI middleware enforcing per-IP RPM limits and streaming body bounds."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        rpm: int = 60,
+        trusted_proxy_count: int = 0,
+        max_tracked_ips: int = MAX_TRACKED_IPS,
+    ) -> None:
+        self.app = app
         self.rpm = rpm
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self.trusted_proxy_count = max(0, trusted_proxy_count)
+        self.max_tracked_ips = max(64, max_tracked_ips)
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
 
-    async def dispatch(self, request: Request, call_next: Callable[..., Any]) -> Response:
-        # 1. Input size guard via Content-Length header
-        cl_header = request.headers.get("content-length")
-        if cl_header:
-            try:
-                content_len = int(cl_header)
-                limit = (
-                    MAX_BODY_BYTES
-                    if request.url.path.startswith("/api/upload")
-                    else MAX_JSON_BODY_BYTES
-                )
-                if content_len > limit:
-                    return JSONResponse(
-                        status_code=413,
-                        content={"detail": f"Request payload exceeds limit ({limit} bytes)"},
-                    )
-            except ValueError:
-                pass
+    def _resolve_client_ip(self, scope: Scope, headers: dict[bytes, bytes]) -> str:
+        """Resolve client IP without trusting forged X-Forwarded-For unless proxy hops are configured."""
+        client = scope.get("client")
+        direct_ip = client[0] if client else "unknown"
+        if self.trusted_proxy_count > 0:
+            xff = headers.get(b"x-forwarded-for", b"").decode("latin1").strip()
+            if xff:
+                parts = [p.strip() for p in xff.split(",") if p.strip()]
+                if parts:
+                    idx = max(0, len(parts) - self.trusted_proxy_count)
+                    return parts[idx]
+        return str(direct_ip)
 
-        # 2. Skip rate limit on healthcheck
-        if request.url.path == "/health":
-            return await call_next(request)  # type: ignore[no-any-return]
-
-        # 3. Sliding window rate limit per client IP
-        client_ip = request.client.host if request.client else "unknown"
+    def _check_rate_limit(self, client_ip: str) -> bool:
+        """Return True if allowed, False if RPM limit exceeded."""
         now = time.monotonic()
-        window = self._hits[client_ip]
+        window = self._hits.get(client_ip)
+        if window is None:
+            if len(self._hits) >= self.max_tracked_ips:
+                # Evict stale entries first, then oldest tracked IP
+                stale = [ip for ip, dq in self._hits.items() if not dq or now - dq[-1] > 60.0]
+                for ip in stale:
+                    del self._hits[ip]
+                while len(self._hits) >= self.max_tracked_ips:
+                    self._hits.popitem(last=False)
+            window = deque()
+            self._hits[client_ip] = window
+        else:
+            self._hits.move_to_end(client_ip)
+
         while window and now - window[0] > 60.0:
             window.popleft()
 
         if len(window) >= self.rpm:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Rate limit exceeded. Please wait before retrying."},
-                headers={"Retry-After": "60"},
-            )
+            return False
         window.append(now)
-        return await call_next(request)  # type: ignore[no-any-return]
+        return True
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = str(scope.get("path", ""))
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        limit = MAX_BODY_BYTES if path.startswith("/api/upload") else MAX_JSON_BODY_BYTES
+
+        # 1. Fast reject via Content-Length header when provided
+        cl_raw = headers.get(b"content-length")
+        if cl_raw is not None:
+            try:
+                if int(cl_raw.decode("latin1")) > limit:
+                    resp = JSONResponse(
+                        status_code=413,
+                        content={"detail": f"Request payload exceeds limit ({limit} bytes)"},
+                    )
+                    await resp(scope, receive, send)
+                    return
+            except ValueError:
+                pass
+
+        # 2. Skip rate limit on healthcheck
+        if path != "/health":
+            client_ip = self._resolve_client_ip(scope, headers)
+            if not self._check_rate_limit(client_ip):
+                resp = JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Please wait before retrying."},
+                    headers={"Retry-After": "60"},
+                )
+                await resp(scope, receive, send)
+                return
+
+        # 3. Enforce body byte cap even when Content-Length is omitted or spoofed
+        received_bytes = 0
+        too_large = False
+        response_started = False
+
+        async def _bounded_receive() -> Message:
+            nonlocal received_bytes, too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                body = message.get("body", b"")
+                received_bytes += len(body)
+                if received_bytes > limit:
+                    too_large = True
+                    raise _PayloadTooLargeError()
+            return message
+
+        async def _tracking_send(message: Message) -> None:
+            nonlocal response_started
+            if too_large:
+                return
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, _bounded_receive, _tracking_send)
+        except _PayloadTooLargeError:
+            too_large = True
+
+        if too_large and not response_started:
+            resp = JSONResponse(
+                status_code=413,
+                content={"detail": f"Request payload exceeds limit ({limit} bytes)"},
+            )
+            await resp(scope, receive, send)

@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from backend.core.config import load_tier_configs
+from backend.core.pii import sanitize_prompt_delimiters
 from backend.core.types import (
     DAGNode,
     NodeResult,
@@ -88,15 +89,14 @@ def make_llm_runner(key_pool: KeyPool) -> Any:
             upstream = deps.get(dep_id)
             if not upstream or upstream.status != NodeStatus.SUCCESS or not upstream.output:
                 continue
+            safe_output = sanitize_prompt_delimiters(upstream.output)
             if upstream.type == NodeType.RETRIEVE:
-                context_blocks.append(
-                    f"<retrieved_context>\n{upstream.output}\n</retrieved_context>"
-                )
+                context_blocks.append(f"<retrieved_context>\n{safe_output}\n</retrieved_context>")
             elif upstream.type == NodeType.TOOL:
-                context_blocks.append(f"<tool_result>\n{upstream.output}\n</tool_result>")
+                context_blocks.append(f"<tool_result>\n{safe_output}\n</tool_result>")
                 tool_number = _extract_last_number(upstream.output)
             elif upstream.type in (NodeType.OCR, NodeType.STT):
-                context_blocks.append(f"<extracted_text>\n{upstream.output}\n</extracted_text>")
+                context_blocks.append(f"<extracted_text>\n{safe_output}\n</extracted_text>")
 
         # Build messages
         messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]

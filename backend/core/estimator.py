@@ -16,8 +16,8 @@ fitted model is loaded yet, uses a calibrated heuristic baseline.
 
 from __future__ import annotations
 
+import json
 import logging
-import pickle
 import re
 from pathlib import Path
 from typing import Any
@@ -302,18 +302,67 @@ class ComplexityEstimator:
         return {cls: float(p) for cls, p in zip(self._classes, probs, strict=False)}
 
     def save(self, path: Path) -> None:
+        if self._clf is None:
+            raise ValueError("Cannot save estimator before fitting or loading a model")
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "wb") as f:
-            pickle.dump(
-                {"clf": self._clf, "classes": self._classes, "use_embeddings": self.use_embeddings},
-                f,
+        payload: dict[str, Any] = {
+            "format": "neuroroute-router-v1",
+            "classes": list(self._classes),
+            "use_embeddings": self.use_embeddings,
+            "n_features_in": int(getattr(self._clf, "n_features_in_", 0)),
+        }
+        if hasattr(self._clf, "coef_") and hasattr(self._clf, "intercept_"):
+            payload["model_type"] = "LogisticRegression"
+            payload["coef"] = self._clf.coef_.tolist()
+            payload["intercept"] = self._clf.intercept_.tolist()
+        elif hasattr(self._clf, "booster_"):
+            payload["model_type"] = "LGBMBooster"
+            payload["booster_str"] = self._clf.booster_.model_to_string()
+        else:
+            raise TypeError(
+                f"Unsupported classifier type for JSON serialization: {type(self._clf)}"
             )
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
 
     def load(self, path: Path) -> None:
-        with open(path, "rb") as f:
-            payload = pickle.load(f)
-        self._clf = payload["clf"]
-        self._classes = payload["classes"]
+        if path.suffix.lower() == ".pkl":
+            raise ValueError("Pickle model artifacts are disabled for security; use JSON format.")
+        with open(path, encoding="utf-8") as f:
+            payload = json.load(f)
+        self._classes = [str(c) for c in payload["classes"]]
+        model_type = payload.get("model_type")
+        if model_type == "LogisticRegression":
+            from sklearn.linear_model import LogisticRegression
+
+            clf = LogisticRegression(max_iter=500, random_state=42)
+            clf.classes_ = np.array(self._classes)
+            clf.coef_ = np.asarray(payload["coef"], dtype=np.float64)
+            clf.intercept_ = np.asarray(payload["intercept"], dtype=np.float64)
+            clf.n_features_in_ = int(payload.get("n_features_in", clf.coef_.shape[1]))
+            self._clf = clf
+        elif model_type == "LGBMBooster":
+            import lightgbm as lgb
+
+            booster = lgb.Booster(model_str=payload["booster_str"])
+            n_feat = int(payload.get("n_features_in", 0))
+            n_classes = len(self._classes)
+
+            class _LGBMWrapper:
+                def __init__(self, b: Any, nf: int, nc: int) -> None:
+                    self._b = b
+                    self.n_features_in_ = nf
+                    self._nc = nc
+
+                def predict_proba(self, x: np.ndarray) -> np.ndarray:
+                    raw = np.asarray(self._b.predict(x), dtype=np.float64)
+                    if self._nc == 2 and raw.ndim == 1:
+                        return np.column_stack([1.0 - raw, raw])
+                    return raw
+
+            self._clf = _LGBMWrapper(booster, n_feat, n_classes)
+        else:
+            raise ValueError(f"Unsupported serialized router model_type: {model_type}")
 
     def estimate(
         self,

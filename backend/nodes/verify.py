@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from backend.core.config import load_tier_configs
+from backend.core.pii import sanitize_prompt_delimiters
 from backend.core.types import (
     DAGNode,
     NodeResult,
@@ -123,7 +124,8 @@ def make_verify_runner(key_pool: KeyPool) -> Any:
 
         prompt = f"Question: {query}\n"
         if context_text:
-            prompt += f"\n<retrieved_context>\n{context_text}\n</retrieved_context>\n"
+            safe_ctx = sanitize_prompt_delimiters(context_text)
+            prompt += f"\n<retrieved_context>\n{safe_ctx}\n</retrieved_context>\n"
         prompt += f"\nCandidate Answer:\n{answer_node.output}"
 
         messages = [

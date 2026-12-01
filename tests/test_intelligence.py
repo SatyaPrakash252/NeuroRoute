@@ -86,7 +86,7 @@ class TestEstimatorAndPlanner:
             "Stock double guaranteed?",
         ]
         labels = ["T1_small"] * 5 + ["T0_cache_tool"] * 5 + ["T3_large_verify"] * 5
-        model_file = tmp_path / "router.pkl"
+        model_file = tmp_path / "router.json"
         metrics = est.fit(queries, labels, save_path=model_file)
         assert metrics["samples"] == 15
         assert model_file.exists()

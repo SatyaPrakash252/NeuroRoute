@@ -50,6 +50,21 @@ _IPV4_RE = re.compile(
 # Aadhaar number (Indian 12-digit ID)
 _AADHAAR_RE = re.compile(r"\b\d{4}[-.\s]?\d{4}[-.\s]?\d{4}\b")
 
+# Common API keys / tokens
+_API_KEY_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{16,})\b"
+)
+
+_UNTRUSTED_TAG_RE = re.compile(
+    r"<(/?\s*(?:retrieved_context|tool_result|extracted_text)\b[^>]*)>",
+    re.IGNORECASE,
+)
+
+
+def sanitize_prompt_delimiters(text: str) -> str:
+    """Neutralize XML delimiter breakout attempts inside untrusted text."""
+    return _UNTRUSTED_TAG_RE.sub(r"[\1]", text)
+
 
 @dataclass
 class RedactionResult:
@@ -83,6 +98,7 @@ class PIIShield:
             ("CREDIT_CARD", _CREDIT_CARD_RE),
             ("IP_ADDRESS", _IPV4_RE),
             ("AADHAAR", _AADHAAR_RE),
+            ("API_KEY", _API_KEY_RE),
         ]
         if additional_patterns:
             for name, pattern in additional_patterns.items():

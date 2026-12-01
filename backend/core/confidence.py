@@ -15,8 +15,8 @@ Signals combined:
 
 from __future__ import annotations
 
+import json
 import math
-import pickle
 from pathlib import Path
 from typing import Any
 
@@ -179,17 +179,59 @@ class ConfidenceEngine:
         )
 
     def save(self, path: Path) -> None:
+        if self._logistic is None or self._isotonic is None:
+            raise ValueError("Cannot save calibrator before fitting or loading")
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "wb") as f:
-            pickle.dump(
-                {"logistic": self._logistic, "isotonic": self._isotonic, "ece": self._ece}, f
-            )
+        payload = {
+            "format": "neuroroute-calibrator-v1",
+            "ece": self._ece,
+            "logistic": {
+                "classes": self._logistic.classes_.tolist(),
+                "coef": self._logistic.coef_.tolist(),
+                "intercept": self._logistic.intercept_.tolist(),
+            },
+            "isotonic": {
+                "x_thresholds": self._isotonic.X_thresholds_.tolist(),
+                "y_thresholds": self._isotonic.y_thresholds_.tolist(),
+                "y_min": self._isotonic.y_min,
+                "y_max": self._isotonic.y_max,
+                "out_of_bounds": self._isotonic.out_of_bounds,
+            },
+        }
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
 
     def load(self, path: Path) -> None:
-        with open(path, "rb") as f:
-            payload = pickle.load(f)
-        self._logistic = payload["logistic"]
-        self._isotonic = payload["isotonic"]
+        if path.suffix.lower() == ".pkl":
+            raise ValueError(
+                "Pickle calibrator artifacts are disabled for security; use JSON format."
+            )
+        from sklearn.isotonic import IsotonicRegression
+        from sklearn.linear_model import LogisticRegression
+
+        with open(path, encoding="utf-8") as f:
+            payload = json.load(f)
+
+        lr_data = payload["logistic"]
+        lr = LogisticRegression(random_state=42)
+        lr.classes_ = np.asarray(lr_data["classes"], dtype=np.int32)
+        lr.coef_ = np.asarray(lr_data["coef"], dtype=np.float64)
+        lr.intercept_ = np.asarray(lr_data["intercept"], dtype=np.float64)
+        lr.n_features_in_ = 1
+
+        iso_data = payload["isotonic"]
+        iso = IsotonicRegression(
+            out_of_bounds=iso_data.get("out_of_bounds", "clip"),
+            y_min=iso_data.get("y_min", 0.01),
+            y_max=iso_data.get("y_max", 0.99),
+        )
+        iso.fit(
+            np.asarray(iso_data["x_thresholds"], dtype=np.float64),
+            np.asarray(iso_data["y_thresholds"], dtype=np.float64),
+        )
+
+        self._logistic = lr
+        self._isotonic = iso
         self._ece = payload.get("ece")
 
 

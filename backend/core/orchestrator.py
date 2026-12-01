@@ -82,6 +82,7 @@ class NeuroRouteOrchestrator:
         messages: list[dict[str, Any]] | None = None,
         event_callback: Callable[[SSENodeEvent], Any] | None = None,
         counterfactual_override: tuple[float, float] | None = None,
+        cache_namespace: str = "global",
     ) -> RouteReceipt:
         """Process a query end-to-end and return a RouteReceipt."""
         req_id = request_id or uuid.uuid4().hex[:16]
@@ -93,27 +94,57 @@ class NeuroRouteOrchestrator:
         # 1. PII Shield (before any external API or cache lookup)
         redaction = self._pii.redact(query)
         safe_query = redaction.redacted_text
-        if redaction.pii_found:
-            flags.append(f"pii_redacted:{redaction.count}")
+        pii_count = redaction.count
+
+        safe_inline_context: str | None = inline_context
+        if inline_context:
+            ctx_red = self._pii.redact(inline_context)
+            safe_inline_context = ctx_red.redacted_text
+            pii_count += ctx_red.count
 
         safe_messages: list[dict[str, Any]] | None = None
         if messages:
             safe_messages = []
             for m in messages:
                 c = m.get("content", "")
-                safe_c = self._pii.redact(c).redacted_text if isinstance(c, str) else c
+                if isinstance(c, str):
+                    m_red = self._pii.redact(c)
+                    safe_c: Any = m_red.redacted_text
+                    pii_count += m_red.count
+                elif isinstance(c, list):
+                    safe_parts: list[Any] = []
+                    for part in c:
+                        if isinstance(part, dict) and part.get("type") == "text":
+                            p_red = self._pii.redact(str(part.get("text", "")))
+                            pii_count += p_red.count
+                            safe_parts.append({**part, "text": p_red.redacted_text})
+                        else:
+                            safe_parts.append(part)
+                    safe_c = safe_parts
+                else:
+                    safe_c = c
                 safe_messages.append({"role": m.get("role", "user"), "content": safe_c})
+
+        if pii_count > 0:
+            flags.append(f"pii_redacted:{pii_count}")
 
         # 2. Complexity Estimation (needed for embedding + cache + routing)
         signals = self.estimator.estimate(
             safe_query,
             modalities=modalities,
-            has_inline_context=bool(inline_context),
+            has_inline_context=bool(safe_inline_context),
         )
 
-        # 3. Semantic Cache Lookup
-        cache_hit = self.cache.lookup(safe_query, embedding=signals.embedding)
-        if cache_hit is not None and not inline_context:
+        # 3. Semantic Cache Lookup (isolated by caller namespace & skipped for multi-turn/inline context)
+        is_multi_turn = bool(safe_messages and len(safe_messages) > 1)
+        cache_hit = (
+            None
+            if (safe_inline_context or is_multi_turn)
+            else self.cache.lookup(
+                safe_query, embedding=signals.embedding, namespace=cache_namespace
+            )
+        )
+        if cache_hit is not None:
             latency_ms = (time.monotonic() - wall_start) * 1000
             flags.append("cached")
             plan = self.planner.build_plan(
@@ -197,7 +228,7 @@ class NeuroRouteOrchestrator:
                     template_id=template_id,
                     budget=eff_budget,
                     policy=eff_policy,
-                    inline_context=inline_context,
+                    inline_context=safe_inline_context,
                     messages=safe_messages,
                 )
                 plans.append(plan)
@@ -279,15 +310,23 @@ class NeuroRouteOrchestrator:
                 "(rate limits or network unavailable). Please retry or switch to Replay mode."
             )
 
-        # 6. Cache & Bandit Online Update
+        # 6. Cache & Bandit Online Update (do not cache PII-bearing or multi-turn prompts)
         if (
             final_answer
             and "abstained" not in flags
             and "provider_unavailable" not in flags
+            and pii_count == 0
+            and not is_multi_turn
+            and not safe_inline_context
             and confidence is not None
             and confidence.final >= 0.75
         ):
-            self.cache.put(safe_query, final_answer, embedding=signals.embedding)
+            self.cache.put(
+                safe_query,
+                final_answer,
+                embedding=signals.embedding,
+                namespace=cache_namespace,
+            )
 
         if self.use_bandit and confidence is not None and "provider_unavailable" not in flags:
             ctx = signals_to_context(signals, eff_policy)

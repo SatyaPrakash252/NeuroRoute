@@ -8,6 +8,15 @@ import type {
 } from "../types/generated";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+const API_KEY = import.meta.env.VITE_API_KEY ?? "";
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  if (API_KEY) {
+    headers["Authorization"] = `Bearer ${API_KEY}`;
+  }
+  return headers;
+}
 
 export interface HealthResponse {
   status: string;
@@ -48,7 +57,7 @@ export async function routeQuery(payload: {
 }): Promise<RouteResponse> {
   const res = await fetch(`${API_BASE}/api/route`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
       messages: [{ role: "user", content: payload.query }],
       request_id: payload.request_id,
@@ -76,7 +85,8 @@ export function subscribeToStream(
   onEvent: (ev: SSENodeEvent) => void,
   onError?: () => void
 ): () => void {
-  const es = new EventSource(`${API_BASE}/api/stream/${requestId}`);
+  const qs = API_KEY ? `?api_key=${encodeURIComponent(API_KEY)}` : "";
+  const es = new EventSource(`${API_BASE}/api/stream/${requestId}${qs}`);
   const eventTypes = ["node_start", "node_complete", "node_error", "escalation", "done"];
   for (const t of eventTypes) {
     es.addEventListener(t, (e: MessageEvent) => {
@@ -104,7 +114,7 @@ export async function submitFeedback(
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/api/feedback`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ request_id: requestId, rating }),
   });
   if (!res.ok) throw new Error(`Feedback failed: ${res.status}`);
@@ -113,7 +123,7 @@ export async function submitFeedback(
 export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
   const res = await fetch(`${API_BASE}/api/policy`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(policy),
   });
   if (!res.ok) throw new Error(`Policy update failed: ${res.status}`);
@@ -122,19 +132,21 @@ export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
 }
 
 export async function fetchRouterState(): Promise<RouterStateResponse> {
-  const res = await fetch(`${API_BASE}/api/router/state`);
+  const res = await fetch(`${API_BASE}/api/router/state`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`Router state failed: ${res.status}`);
   return res.json() as Promise<RouterStateResponse>;
 }
 
 export async function fetchBenchRuns(): Promise<BenchmarkRunSummary[]> {
-  const res = await fetch(`${API_BASE}/api/bench/runs`);
+  const res = await fetch(`${API_BASE}/api/bench/runs`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`Bench runs failed: ${res.status}`);
   return res.json() as Promise<BenchmarkRunSummary[]>;
 }
 
 export async function fetchBenchRunDetail(filename: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/api/bench/runs/${encodeURIComponent(filename)}`);
+  const res = await fetch(`${API_BASE}/api/bench/runs/${encodeURIComponent(filename)}`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(`Bench detail failed: ${res.status}`);
   return res.json() as Promise<Record<string, unknown>>;
 }
@@ -145,7 +157,7 @@ export async function triggerLiveBench(
 ): Promise<BenchmarkRunSummary> {
   const res = await fetch(`${API_BASE}/api/bench/run`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ system_id: systemId, split: "val", max_queries: maxQueries }),
   });
   if (!res.ok) {
@@ -165,6 +177,7 @@ export async function uploadMediaFile(file: File): Promise<{
   form.append("file", file);
   const res = await fetch(`${API_BASE}/api/upload`, {
     method: "POST",
+    headers: authHeaders(),
     body: form,
   });
   if (!res.ok) throw new Error(`Upload failed: ${res.status}`);

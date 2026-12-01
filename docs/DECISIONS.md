@@ -52,3 +52,7 @@
 - **Choice**: HTTP 429 responses drain the provider's RPM bucket to 0 (triggering immediate failover to the next provider) but do NOT count as a circuit-breaker failure.
 - **Why**: Rate limiting is transient — the provider is healthy, just temporarily throttled. Tripping the circuit breaker on 429 would open it for 60 seconds, blocking all requests to a provider that simply needs a brief pause.
 
+## D13. Security Hardening (Safe JSON Artifacts, Streaming Size Guard, Delimiter Escaping, Optional Bearer Auth)
+- **Choice**: Serialize router (`LogisticRegression` / `LGBMBooster`) and confidence calibrator (`LogisticRegression` + `IsotonicRegression`) weights to JSON instead of Python `pickle`; enforce streaming byte limits and bounded per-IP tracking in pure ASGI middleware; neutralize closing XML delimiters inside untrusted retrieval/tool blocks; redact multimodal list turns, `inline_context`, API tokens, and upload OCR/STT text while scoping/skipping cache on PII/multi-turn requests; validate upload magic bytes; and enforce `NEUROROUTE_API_KEY` across `/api/*` and `/v1/*` when configured.
+- **Why**: Eliminates unsafe `pickle` deserialization, chunked payload bypasses, tag-breakout prompt injections, cross-user cache leaks, and unauthenticated state mutation without adding paid services or external dependencies.
+

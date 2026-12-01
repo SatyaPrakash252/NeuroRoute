@@ -11,12 +11,12 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from backend.api.deps import get_app_state
+from backend.api.deps import get_app_state, require_api_key
 from backend.core.types import (
     ChatCompletionChoice,
     ChatCompletionRequest,
@@ -29,7 +29,10 @@ router = APIRouter()
 
 
 @router.post("/v1/chat/completions", response_model=None)
-async def chat_completions(req: ChatCompletionRequest) -> Any:
+async def chat_completions(
+    req: ChatCompletionRequest,
+    caller_ns: Annotated[str | None, Depends(require_api_key)] = None,
+) -> Any:
     if not req.messages:
         raise HTTPException(status_code=400, detail="messages must not be empty")
 
@@ -56,6 +59,7 @@ async def chat_completions(req: ChatCompletionRequest) -> Any:
         budget=req.x_neuroroute_budget,
         policy=policy,
         messages=[m.model_dump() for m in req.messages],
+        cache_namespace=caller_ns or "global",
     )
     await state.repo.save_receipt(receipt)
 

@@ -283,8 +283,8 @@ async def run_system(
         node_runners=runners, default_timeout=float(settings.provider_timeout_seconds)
     )
 
-    router_model = ARTIFACTS_DIR / "router_model.pkl"
-    calibrator_file = ARTIFACTS_DIR / "calibrator.pkl"
+    router_model = ARTIFACTS_DIR / "router_model.json"
+    calibrator_file = ARTIFACTS_DIR / "calibrator.json"
     estimator = ComplexityEstimator(
         model_path=router_model if router_model.exists() else None,
         use_embeddings=True,

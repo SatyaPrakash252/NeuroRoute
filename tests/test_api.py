@@ -19,6 +19,7 @@ def api_client(tmp_path) -> TestClient:
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'api_test.db'}",
         neuroroute_rate_limit_rpm=100,
+        neuroroute_api_key="",
     )
     state = AppState(settings=settings)
 

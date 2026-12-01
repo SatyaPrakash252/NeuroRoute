@@ -10,12 +10,34 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from backend.core.config import get_settings
+from backend.core.pii import get_pii_shield
 
 router = APIRouter()
 
 ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 ALLOWED_AUDIO_TYPES = {"audio/wav", "audio/mpeg", "audio/mp3", "audio/webm", "audio/ogg"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _matches_magic_bytes(content_type: str, raw: bytes) -> bool:
+    """Verify file magic bytes match the declared media type."""
+    if content_type == "image/png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/jpeg":
+        return raw.startswith(b"\xff\xd8\xff")
+    if content_type == "image/webp":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    if content_type == "audio/wav":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+    if content_type in ("audio/mpeg", "audio/mp3"):
+        return raw.startswith(b"ID3") or (
+            len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0
+        )
+    if content_type == "audio/ogg":
+        return raw.startswith(b"OggS")
+    if content_type == "audio/webm":
+        return raw.startswith(b"\x1a\x45\xdf\xa3")
+    return False
 
 
 async def _transcribe_audio(tmp_path: Path, filename: str, content_type: str) -> str:
@@ -52,9 +74,15 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
             detail=f"Unsupported media type: {content_type}. Allowed: PNG, JPEG, WEBP, WAV, MP3, WEBM, OGG.",
         )
 
-    raw = await file.read()
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Uploaded file exceeds 5 MB limit")
+
+    if not _matches_magic_bytes(content_type, raw):
+        raise HTTPException(
+            status_code=415,
+            detail=f"File signature does not match declared content type: {content_type}",
+        )
 
     modality = "image" if content_type in ALLOWED_IMAGE_TYPES else "audio"
     extracted_text = ""
@@ -81,9 +109,11 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
     finally:
         tmp_path.unlink(missing_ok=True)
 
+    safe_extracted = get_pii_shield().redact(extracted_text).redacted_text if extracted_text else ""
+
     return {
         "filename": safe_name,
         "modality": modality,
         "size_bytes": len(raw),
-        "extracted_text": extracted_text,
+        "extracted_text": safe_extracted,
     }

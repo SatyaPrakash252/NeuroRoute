@@ -35,8 +35,8 @@ from backend.providers.setup import build_key_pool
 
 ARTIFACTS_DIR = PROJECT_ROOT / "bench" / "artifacts"
 MSP_LABELS_PATH = ARTIFACTS_DIR / "msp_labels.json"
-ROUTER_MODEL_PATH = ARTIFACTS_DIR / "router_model.pkl"
-CALIBRATOR_PATH = ARTIFACTS_DIR / "calibrator.pkl"
+ROUTER_MODEL_PATH = ARTIFACTS_DIR / "router_model.json"
+CALIBRATOR_PATH = ARTIFACTS_DIR / "calibrator.json"
 
 
 async def generate_msp_and_train(
