@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -11,7 +11,13 @@ import {
   Upload,
 } from "lucide-react";
 import { FOUR_DEMO_QUERIES, PERSONAS, PERSONA_PACKS } from "../data/demoPacks";
-import { routeQuery, submitFeedback, subscribeToStream, uploadMediaFile } from "../lib/api";
+import {
+  fetchReceiptById,
+  routeQuery,
+  submitFeedback,
+  subscribeToStream,
+  uploadMediaFile,
+} from "../lib/api";
 import type { DAGNode, NodeResult, PolicyDial, RouteResponse, SSENodeEvent } from "../types/generated";
 import { ConfidenceGauge } from "../components/ConfidenceGauge";
 import { DagFlow } from "../components/DagFlow";
@@ -32,6 +38,20 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
   const [activeNodes, setActiveNodes] = useState<string[]>([]);
   const [feedbackSent, setFeedbackSent] = useState<"up" | "down" | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [replayMode, setReplayMode] = useState(false);
+
+  useEffect(() => {
+    const rid = new URLSearchParams(window.location.search).get("receipt");
+    if (!rid) return;
+    fetchReceiptById(rid)
+      .then((res) => {
+        setQuery(res.receipt.query);
+        setResponse(res);
+      })
+      .catch(() => {
+        // ignore missing shared receipt
+      });
+  }, []);
 
   const runQuery = async (textToRun: string, selectedPersona = persona) => {
     const trimmed = textToRun.trim();
@@ -44,17 +64,19 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
     setFeedbackSent(null);
 
     const reqId = `ui_${Date.now().toString(36)}`;
-    const unsubscribe = subscribeToStream(reqId, (ev) => {
-      setLiveEvents((prev) => [...prev, ev]);
-      if (ev.event_type === "node_start" && ev.node_id) {
-        setActiveNodes((prev) => [...new Set([...prev, ev.node_id!])]);
-      } else if (
-        (ev.event_type === "node_complete" || ev.event_type === "node_error") &&
-        ev.node_id
-      ) {
-        setActiveNodes((prev) => prev.filter((id) => id !== ev.node_id));
-      }
-    });
+    const unsubscribe = replayMode
+      ? () => {}
+      : subscribeToStream(reqId, (ev) => {
+          setLiveEvents((prev) => [...prev, ev]);
+          if (ev.event_type === "node_start" && ev.node_id) {
+            setActiveNodes((prev) => [...new Set([...prev, ev.node_id!])]);
+          } else if (
+            (ev.event_type === "node_complete" || ev.event_type === "node_error") &&
+            ev.node_id
+          ) {
+            setActiveNodes((prev) => prev.filter((id) => id !== ev.node_id));
+          }
+        });
 
     try {
       const res = await routeQuery({
@@ -62,6 +84,7 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
         request_id: reqId,
         policy,
         persona: selectedPersona,
+        replay: replayMode,
       });
       setResponse(res);
     } catch (err) {
@@ -229,6 +252,18 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
                 onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
               />
             </label>
+            <button
+              type="button"
+              onClick={() => setReplayMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition ${
+                replayMode
+                  ? "border-amber-400 bg-amber-500/15 text-amber-300"
+                  : "border-slate-700 text-slate-300 hover:bg-slate-800"
+              }`}
+              title="Replay real stored runs from /bench/results (offline/zero-quota demo mode)"
+            >
+              {replayMode ? "Replay Mode: ON" : "Replay Stored Run"}
+            </button>
           </div>
           <button
             type="button"

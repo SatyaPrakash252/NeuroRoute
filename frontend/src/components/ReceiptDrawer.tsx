@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
 import type { RouteReceipt } from "../types/generated";
 
 interface ReceiptDrawerProps {
@@ -9,6 +9,7 @@ interface ReceiptDrawerProps {
 export function ReceiptDrawer({ receipt }: ReceiptDrawerProps) {
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
 
   if (!receipt) return null;
 
@@ -16,6 +17,13 @@ export function ReceiptDrawer({ receipt }: ReceiptDrawerProps) {
     navigator.clipboard.writeText(JSON.stringify(receipt, null, 2));
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const copyShareLink = () => {
+    const url = `${window.location.origin}/?receipt=${encodeURIComponent(receipt.request_id)}`;
+    navigator.clipboard.writeText(url);
+    setShared(true);
+    setTimeout(() => setShared(false), 1800);
   };
 
   const latestPlan = receipt.plans[receipt.plans.length - 1];
@@ -50,6 +58,18 @@ export function ReceiptDrawer({ receipt }: ReceiptDrawerProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              copyShareLink();
+            }}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+            title="Copy shareable URL for this receipt"
+          >
+            {shared ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
+            {shared ? "Link Copied" : "Share Link"}
+          </button>
           <button
             type="button"
             onClick={(e) => {

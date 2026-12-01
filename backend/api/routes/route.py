@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.api.deps import get_app_state, require_api_key
+from backend.core.planner import TEMPLATE_ORDER
 from backend.core.types import RouteRequest, RouteResponse, SSENodeEvent
 
 router = APIRouter()
@@ -42,6 +43,12 @@ async def route_query(
             status_code=413, detail=f"Query exceeds max length ({MAX_QUERY_CHARS} chars)"
         )
 
+    if req.force_template is not None and req.force_template not in TEMPLATE_ORDER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid force_template: {req.force_template}. Must be one of {TEMPLATE_ORDER}",
+        )
+
     state = get_app_state()
     req_id = req.request_id or uuid.uuid4().hex[:16]
     policy = req.policy or state.policy
@@ -59,6 +66,8 @@ async def route_query(
         messages=req.messages,
         event_callback=_emit,
         cache_namespace=caller_ns or "global",
+        force_template=req.force_template,
+        replay=req.replay,
     )
 
     await state.repo.save_receipt(receipt)
@@ -81,3 +90,22 @@ async def route_query(
 async def list_receipts(limit: int = 20) -> list[dict[str, Any]]:
     state = get_app_state()
     return await state.repo.list_recent_receipts(limit=min(limit, 100))
+
+
+@router.get("/api/receipts/{request_id}", response_model=RouteResponse)
+async def get_receipt_by_id(request_id: str) -> RouteResponse:
+    state = get_app_state()
+    receipt = await state.repo.get_receipt(request_id)
+    if receipt is None:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    primary_model = "neuroroute-auto"
+    for nr in receipt.node_results:
+        if nr.model_id:
+            primary_model = nr.model_id
+            break
+    return RouteResponse(
+        request_id=receipt.request_id,
+        answer=receipt.answer or "",
+        receipt=receipt,
+        model=primary_model,
+    )

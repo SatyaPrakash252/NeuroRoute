@@ -22,7 +22,8 @@ from backend.core.controller import Controller
 from backend.core.estimator import ComplexityEstimator
 from backend.core.executor import DAGExecutor
 from backend.core.pii import get_pii_shield
-from backend.core.planner import PathwayPlanner, compute_router_entropy
+from backend.core.planner import TEMPLATE_ORDER, PathwayPlanner, compute_router_entropy
+from backend.core.replay import ReplayStore
 from backend.core.types import (
     Budget,
     ConfidenceReport,
@@ -56,6 +57,7 @@ class NeuroRouteOrchestrator:
         cache: SemanticCache | None = None,
         bandit: LinUCBBandit | None = None,
         use_bandit: bool = False,
+        replay_store: ReplayStore | None = None,
         fixed_baseline_cost: float = DEFAULT_FIXED_COST,
         fixed_baseline_latency_ms: float = DEFAULT_FIXED_LATENCY_MS,
     ) -> None:
@@ -67,6 +69,7 @@ class NeuroRouteOrchestrator:
         self.cache = cache or SemanticCache()
         self.bandit = bandit or LinUCBBandit()
         self.use_bandit = use_bandit
+        self.replay_store = replay_store or ReplayStore()
         self.fixed_baseline_cost = fixed_baseline_cost
         self.fixed_baseline_latency_ms = fixed_baseline_latency_ms
         self._pii = get_pii_shield()
@@ -83,6 +86,8 @@ class NeuroRouteOrchestrator:
         event_callback: Callable[[SSENodeEvent], Any] | None = None,
         counterfactual_override: tuple[float, float] | None = None,
         cache_namespace: str = "global",
+        force_template: str | None = None,
+        replay: bool = False,
     ) -> RouteReceipt:
         """Process a query end-to-end and return a RouteReceipt."""
         req_id = request_id or uuid.uuid4().hex[:16]
@@ -135,11 +140,27 @@ class NeuroRouteOrchestrator:
             has_inline_context=bool(safe_inline_context),
         )
 
-        # 3. Semantic Cache Lookup (isolated by caller namespace & skipped for multi-turn/inline context)
+        # 2.5 Explicit Replay Mode (replays real stored benchmark runs)
+        if replay:
+            rec = self.replay_store.find_match(safe_query, allow_fallback=True)
+            if rec is not None:
+                return self.replay_store.build_receipt(
+                    request_id=req_id,
+                    query=safe_query,
+                    signals=signals,
+                    rec=rec,
+                    budget=eff_budget,
+                    policy=eff_policy,
+                    extra_flags=flags,
+                    fixed_cost=self.fixed_baseline_cost,
+                    fixed_latency_ms=self.fixed_baseline_latency_ms,
+                )
+
+        # 3. Semantic Cache Lookup (isolated by caller namespace & skipped for multi-turn/inline context/forced template)
         is_multi_turn = bool(safe_messages and len(safe_messages) > 1)
         cache_hit = (
             None
-            if (safe_inline_context or is_multi_turn)
+            if (safe_inline_context or is_multi_turn or force_template)
             else self.cache.lookup(
                 safe_query, embedding=signals.embedding, namespace=cache_namespace
             )
@@ -176,32 +197,35 @@ class NeuroRouteOrchestrator:
                 git_commit=get_git_commit(),
             )
 
-        # 4. Initial Template Selection (Learned Router + Optional Bandit)
+        # 4. Initial Template Selection (Explicit override, Learned Router, or Bandit)
         learned_probs = self.estimator.predict_template_probs(
             safe_query, modalities=signals.modalities, embedding=signals.embedding
         )
         router_entropy = compute_router_entropy(learned_probs)
 
-        bandit_arm: str | None = None
-        if self.use_bandit and signals.risk != RiskLevel.HIGH and self.bandit.total_rounds >= 4:
-            ctx = signals_to_context(signals, eff_policy)
-            allowed_arms: list[str] | None = None
-            if (
-                signals.risk == RiskLevel.LOW
-                and signals.difficulty < 0.35
-                and signals.p_retrieval < 0.45
-            ):
-                allowed_arms = ["T1_small", "T2_rag_medium"]
-            bandit_arm, _ = self.bandit.select_arm(ctx, allowed_arms=allowed_arms)
+        if force_template and force_template in TEMPLATE_ORDER:
+            template_id = force_template
+        else:
+            bandit_arm: str | None = None
+            if self.use_bandit and signals.risk != RiskLevel.HIGH and self.bandit.total_rounds >= 4:
+                ctx = signals_to_context(signals, eff_policy)
+                allowed_arms: list[str] | None = None
+                if (
+                    signals.risk == RiskLevel.LOW
+                    and signals.difficulty < 0.35
+                    and signals.p_retrieval < 0.45
+                ):
+                    allowed_arms = ["T1_small", "T2_rag_medium"]
+                bandit_arm, _ = self.bandit.select_arm(ctx, allowed_arms=allowed_arms)
 
-        template_id = self.planner.select_template(
-            signals=signals,
-            policy=eff_policy,
-            budget=eff_budget,
-            learned_probs=learned_probs,
-            bandit_template=bandit_arm,
-            query=safe_query,
-        )
+            template_id = self.planner.select_template(
+                signals=signals,
+                policy=eff_policy,
+                budget=eff_budget,
+                learned_probs=learned_probs,
+                bandit_template=bandit_arm,
+                query=safe_query,
+            )
 
         # 5. Execution + Escalation Loop
         plans: list[PathwayPlan] = []
@@ -302,15 +326,28 @@ class NeuroRouteOrchestrator:
 
         total_latency_ms = (time.monotonic() - wall_start) * 1000
 
-        # If all nodes failed and no output was produced, mark degraded fallback
+        # If all nodes failed and no output was produced, attempt stored-run Replay fallback
         if not final_answer:
             flags.append("provider_unavailable")
+            rec = self.replay_store.find_match(safe_query, allow_fallback=False)
+            if rec is not None:
+                return self.replay_store.build_receipt(
+                    request_id=req_id,
+                    query=safe_query,
+                    signals=signals,
+                    rec=rec,
+                    budget=eff_budget,
+                    policy=eff_policy,
+                    extra_flags=flags,
+                    fixed_cost=self.fixed_baseline_cost,
+                    fixed_latency_ms=self.fixed_baseline_latency_ms,
+                )
             final_answer = (
                 "NeuroRoute could not obtain a response from any configured free-tier provider "
-                "(rate limits or network unavailable). Please retry or switch to Replay mode."
+                "(rate limits or network unavailable). Please retry or enable Replay mode."
             )
 
-        # 6. Cache & Bandit Online Update (do not cache PII-bearing or multi-turn prompts)
+        # 6. Cache & Bandit Online Update (do not cache forced overrides, PII-bearing, or multi-turn prompts)
         if (
             final_answer
             and "abstained" not in flags
@@ -318,6 +355,7 @@ class NeuroRouteOrchestrator:
             and pii_count == 0
             and not is_multi_turn
             and not safe_inline_context
+            and not force_template
             and confidence is not None
             and confidence.final >= 0.75
         ):
@@ -328,7 +366,12 @@ class NeuroRouteOrchestrator:
                 namespace=cache_namespace,
             )
 
-        if self.use_bandit and confidence is not None and "provider_unavailable" not in flags:
+        if (
+            self.use_bandit
+            and not force_template
+            and confidence is not None
+            and "provider_unavailable" not in flags
+        ):
             ctx = signals_to_context(signals, eff_policy)
             chosen_arm = plans[0].template_id
             reward = LinUCBBandit.compute_reward(

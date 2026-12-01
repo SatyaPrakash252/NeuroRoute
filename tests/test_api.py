@@ -130,4 +130,89 @@ def test_policy_dial_endpoint(api_client: TestClient) -> None:
 def test_bench_runs_listing(api_client: TestClient) -> None:
     r = api_client.get("/api/bench/runs")
     assert r.status_code == 200
-    assert isinstance(r.json(), list)
+    runs = r.json()
+    assert isinstance(runs, list)
+    if runs:
+        fname = runs[0]["file"]
+        ra = api_client.get(f"/api/bench/runs/{fname}/analysis")
+        assert ra.status_code == 200
+        body = ra.json()
+        assert "categories" in body
+        assert "reliability_bins" in body
+
+
+def test_force_template_and_shareable_receipt(api_client: TestClient) -> None:
+    bad = api_client.post(
+        "/api/route",
+        json={
+            "messages": [{"role": "user", "content": "Hi"}],
+            "force_template": "T99_invalid",
+        },
+    )
+    assert bad.status_code == 400
+
+    r = api_client.post(
+        "/api/route",
+        json={
+            "messages": [{"role": "user", "content": "What is the capital of France?"}],
+            "force_template": "T3_large_verify",
+            "budget": {"max_shadow_cost": 0.5, "max_latency_ms": 15000, "max_escalations": 0},
+        },
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["receipt"]["plans"][0]["template_id"] == "T3_large_verify"
+
+    req_id = data["request_id"]
+    fetched = api_client.get(f"/api/receipts/{req_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["request_id"] == req_id
+
+    missing = api_client.get("/api/receipts/does-not-exist-123")
+    assert missing.status_code == 404
+
+
+def test_replay_mode_and_provider_unavailable_fallback(tmp_path) -> None:
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'replay.db'}",
+        neuroroute_rate_limit_rpm=50,
+        neuroroute_api_key="",
+    )
+    state = AppState(settings=settings)
+
+    async def failing_llm(node: DAGNode, deps: dict[str, NodeResult]) -> NodeResult:
+        return NodeResult(
+            id=node.id,
+            type=NodeType.LLM,
+            status=NodeStatus.ERROR,
+            error="Simulated 429 exhaustion",
+        )
+
+    state.executor = DAGExecutor(node_runners={NodeType.LLM: failing_llm}, max_retries=0)
+    state.estimator = ComplexityEstimator(use_embeddings=False)
+    state.orchestrator = NeuroRouteOrchestrator(executor=state.executor, estimator=state.estimator)
+    set_app_state(state)
+
+    with TestClient(create_app(settings=settings)) as client:
+        # Explicit replay mode replays real stored run
+        rep = client.post(
+            "/api/route",
+            json={
+                "messages": [{"role": "user", "content": "What is 144 divided by 12?"}],
+                "replay": True,
+            },
+        )
+        assert rep.status_code == 200
+        rep_data = rep.json()
+        assert "replayed" in rep_data["receipt"]["flags"]
+        assert "[Replay from" in rep_data["answer"]
+
+        # Automatic fallback to replay when live providers all fail
+        fb = client.post(
+            "/api/route",
+            json={"messages": [{"role": "user", "content": "What is 144 divided by 12?"}]},
+        )
+        assert fb.status_code == 200
+        fb_flags = fb.json()["receipt"]["flags"]
+        assert "provider_unavailable" in fb_flags
+        assert "replayed" in fb_flags

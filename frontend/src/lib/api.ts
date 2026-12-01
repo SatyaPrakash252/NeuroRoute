@@ -10,12 +10,33 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const API_KEY = import.meta.env.VITE_API_KEY ?? "";
 
-function authHeaders(extra?: Record<string, string>): Record<string, string> {
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
   if (API_KEY) {
     headers["Authorization"] = `Bearer ${API_KEY}`;
   }
   return headers;
+}
+
+export interface BenchRunAnalysis {
+  file: string;
+  system_id: string;
+  split: string;
+  categories: {
+    category: string;
+    count: number;
+    accuracy_pct: number;
+    shadow_cost_per_1k: number;
+    p50_latency_ms: number;
+  }[];
+  reliability_bins: {
+    bin: string;
+    bin_mid: number;
+    count: number;
+    avg_confidence: number | null;
+    accuracy: number | null;
+  }[];
+  ece: number | null;
 }
 
 export interface HealthResponse {
@@ -54,6 +75,8 @@ export async function routeQuery(payload: {
   max_shadow_cost?: number;
   max_latency_ms?: number;
   max_escalations?: number;
+  force_template?: string;
+  replay?: boolean;
 }): Promise<RouteResponse> {
   const res = await fetch(`${API_BASE}/api/route`, {
     method: "POST",
@@ -63,6 +86,8 @@ export async function routeQuery(payload: {
       request_id: payload.request_id,
       policy: payload.policy,
       persona: payload.persona,
+      force_template: payload.force_template,
+      replay: payload.replay ?? false,
       budget:
         payload.max_shadow_cost !== undefined
           ? {
@@ -149,6 +174,22 @@ export async function fetchBenchRunDetail(filename: string): Promise<Record<stri
   });
   if (!res.ok) throw new Error(`Bench detail failed: ${res.status}`);
   return res.json() as Promise<Record<string, unknown>>;
+}
+
+export async function fetchBenchRunAnalysis(filename: string): Promise<BenchRunAnalysis> {
+  const res = await fetch(`${API_BASE}/api/bench/runs/${encodeURIComponent(filename)}/analysis`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Bench analysis failed: ${res.status}`);
+  return res.json() as Promise<BenchRunAnalysis>;
+}
+
+export async function fetchReceiptById(requestId: string): Promise<RouteResponse> {
+  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Receipt lookup failed: ${res.status}`);
+  return res.json() as Promise<RouteResponse>;
 }
 
 export async function triggerLiveBench(

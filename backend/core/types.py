@@ -287,6 +287,12 @@ class RouteRequest(BaseModel):
     persona: str | None = Field(default=None, description="e.g. 'helpdesk','student','triage'")
     request_id: str | None = None
     stream: bool = False
+    force_template: str | None = Field(
+        default=None, description="Optional template override (e.g. T3_large_verify for Arena)"
+    )
+    replay: bool = Field(
+        default=False, description="When true, replay matching recorded run from /bench/results"
+    )
 
 
 class RouteResponse(BaseModel):

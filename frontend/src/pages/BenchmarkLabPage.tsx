@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlaskConical, Play, RefreshCw } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -12,7 +14,13 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
-import { fetchBenchRunDetail, fetchBenchRuns, triggerLiveBench } from "../lib/api";
+import {
+  fetchBenchRunAnalysis,
+  fetchBenchRunDetail,
+  fetchBenchRuns,
+  triggerLiveBench,
+  type BenchRunAnalysis,
+} from "../lib/api";
 import type { BenchmarkRunSummary } from "../types/generated";
 
 export function BenchmarkLabPage() {
@@ -21,25 +29,44 @@ export function BenchmarkLabPage() {
   const [runningLive, setRunningLive] = useState(false);
   const [selectedSystem, setSelectedSystem] = useState("B1");
   const [showAblations, setShowAblations] = useState(true);
+  const [analysis, setAnalysis] = useState<BenchRunAnalysis | null>(null);
+  const [selectedAnalysisFile, setSelectedAnalysisFile] = useState<string>("");
   const [detailModal, setDetailModal] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadRuns = async () => {
+  const loadAnalysis = async (filename: string) => {
+    setSelectedAnalysisFile(filename);
+    try {
+      const a = await fetchBenchRunAnalysis(filename);
+      setAnalysis(a);
+    } catch {
+      setAnalysis(null);
+    }
+  };
+
+  const loadRuns = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await fetchBenchRuns();
       setRuns(data);
+      const preferred =
+        data.find((r) => r.system_id === "B6") ??
+        data.find((r) => r.system_id === "B5") ??
+        data[0];
+      if (preferred) {
+        await loadAnalysis(preferred.file);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load benchmark runs");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadRuns();
-  }, []);
+  }, [loadRuns]);
 
   const handleRunSample = async () => {
     setRunningLive(true);
@@ -236,7 +263,18 @@ export function BenchmarkLabPage() {
                         ? r.summary.ece.toFixed(3)
                         : "-"}
                     </td>
-                    <td className="py-2">
+                    <td className="py-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => loadAnalysis(r.file)}
+                        className={`rounded px-1.5 py-0.5 text-[11px] ${
+                          selectedAnalysisFile === r.file
+                            ? "bg-sky-500/20 text-sky-300"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        Analyze
+                      </button>
                       <button
                         type="button"
                         onClick={() => inspectFile(r.file)}
@@ -250,6 +288,74 @@ export function BenchmarkLabPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Per-Category Breakdown & Calibration Reliability Diagram */}
+          {analysis && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+                <div className="mb-3 flex items-center justify-between text-xs">
+                  <span className="font-semibold uppercase text-slate-400">
+                    Per-Category Accuracy ({analysis.system_id})
+                  </span>
+                  <span className="font-mono text-slate-400">{analysis.file}</span>
+                </div>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={analysis.categories}>
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                      <XAxis dataKey="category" stroke="#94a3b8" fontSize={11} />
+                      <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                      />
+                      <Bar dataKey="accuracy_pct" name="Accuracy %" fill="#10b981" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+                <div className="mb-3 flex items-center justify-between text-xs">
+                  <span className="font-semibold uppercase text-slate-400">
+                    Calibration Reliability Diagram
+                  </span>
+                  <span className="font-mono text-sky-300">
+                    {analysis.ece !== null ? `ECE = ${analysis.ece.toFixed(4)}` : "No confidence field"}
+                  </span>
+                </div>
+                {analysis.reliability_bins.length === 0 ? (
+                  <div className="flex h-56 items-center justify-center text-xs text-slate-500">
+                    Select a run with confidence scores (B3–B6 or ablations) to inspect calibration.
+                  </div>
+                ) : (
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={analysis.reliability_bins
+                          .filter((b) => b.count > 0)
+                          .map((b) => ({
+                            bin: b.bin,
+                            confidence: Number(((b.avg_confidence ?? 0) * 100).toFixed(1)),
+                            accuracy: Number(((b.accuracy ?? 0) * 100).toFixed(1)),
+                            ideal: Number((b.bin_mid * 100).toFixed(1)),
+                          }))}
+                      >
+                        <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                        <XAxis dataKey="bin" stroke="#94a3b8" fontSize={11} />
+                        <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                        />
+                        <Line type="monotone" dataKey="ideal" name="Ideal y=x" stroke="#475569" strokeDasharray="4 4" dot={false} />
+                        <Line type="monotone" dataKey="confidence" name="Predicted Conf %" stroke="#38bdf8" strokeWidth={2} />
+                        <Line type="monotone" dataKey="accuracy" name="Observed Acc %" stroke="#10b981" strokeWidth={2} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 

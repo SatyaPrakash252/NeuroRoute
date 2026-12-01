@@ -38,7 +38,15 @@ from backend.core.estimator import ComplexityEstimator
 from backend.core.executor import DAGExecutor
 from backend.core.orchestrator import NeuroRouteOrchestrator
 from backend.core.planner import PathwayPlanner
-from backend.core.types import BenchmarkResult, BenchmarkRun, Budget
+from backend.core.types import (
+    BenchmarkResult,
+    BenchmarkRun,
+    Budget,
+    DAGNode,
+    NodeResult,
+    NodeStatus,
+    NodeType,
+)
 from backend.nodes.registry import build_node_runners
 from backend.providers.setup import build_key_pool
 
@@ -54,6 +62,22 @@ async def run_ablation(
     queries = load_split(split, max_queries=max_queries)
     retriever = load_retriever()
     runners = build_node_runners(key_pool, retriever=retriever)
+    if ablation_name == "no_verifier":
+
+        async def _passthrough_verify(node: DAGNode, deps: dict[str, NodeResult]) -> NodeResult:
+            for dep_id in node.depends_on:
+                dep = deps.get(dep_id)
+                if dep and dep.status == NodeStatus.SUCCESS and dep.output:
+                    return NodeResult(
+                        id=node.id,
+                        type=NodeType.VERIFY,
+                        status=NodeStatus.SKIPPED,
+                        output=dep.output,
+                    )
+            return NodeResult(id=node.id, type=NodeType.VERIFY, status=NodeStatus.SKIPPED)
+
+        runners[NodeType.VERIFY] = _passthrough_verify
+
     executor = DAGExecutor(
         node_runners=runners, default_timeout=float(settings.provider_timeout_seconds)
     )
@@ -61,7 +85,10 @@ async def run_ablation(
     router_model = ARTIFACTS_DIR / "router_model.json"
     calibrator_file = ARTIFACTS_DIR / "calibrator.json"
     estimator = ComplexityEstimator(
-        model_path=router_model if router_model.exists() else None, use_embeddings=True
+        model_path=None
+        if ablation_name == "no_estimator"
+        else (router_model if router_model.exists() else None),
+        use_embeddings=(ablation_name != "no_estimator"),
     )
     planner = PathwayPlanner()
     conf_engine = ConfidenceEngine(
@@ -81,6 +108,7 @@ async def run_ablation(
     )
 
     max_esc = 0 if ablation_name == "no_escalation" else 2
+    forced = "T2_rag_medium" if ablation_name == "no_estimator" else None
     results: list[BenchmarkResult] = []
     try:
         for q in queries:
@@ -89,6 +117,7 @@ async def run_ablation(
                 query=q.query,
                 budget=Budget(max_escalations=max_esc),
                 inline_context=ctx,
+                force_template=forced,
             )
             abstained = "abstained" in receipt.flags
             ok, sc = score_query(q, receipt.answer, abstained=abstained)
@@ -125,11 +154,16 @@ def main() -> None:
     parser.add_argument("--split", default="val")
     parser.add_argument("--max-queries", type=int, default=20)
     parser.add_argument("--output-dir", type=str, default=str(RESULTS_DIR))
+    parser.add_argument(
+        "--ablations",
+        nargs="+",
+        default=["no_escalation", "no_cache", "no_retrieval_gating", "no_estimator", "no_verifier"],
+    )
     args = parser.parse_args()
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name in ["no_escalation", "no_cache", "no_retrieval_gating"]:
+    for name in args.ablations:
         run = asyncio.run(run_ablation(name, split=args.split, max_queries=args.max_queries))
         out_path = out_dir / f"ablation_{name}_{time.strftime('%Y%m%d_%H%M%S')}.json"
         with open(out_path, "w", encoding="utf-8") as f:

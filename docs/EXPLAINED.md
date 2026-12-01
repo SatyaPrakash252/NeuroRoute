@@ -5,8 +5,8 @@
 ## `backend/core/types.py` — Shared Data Contracts
 Defines every structure passing through the system using Pydantic v2: `ComplexitySignals`, `PathwayPlan` (the DAG), `NodeResult` (cost/latency/signals per node), `RouteReceipt` (the full audit trail + counterfactual), and OpenAI-compatible request/response schemas.
 
-## `backend/core/pii.py` — PII Shield
-Runs **before** any text leaves the machine to an external API. Uses validated regular expressions (including Luhn checks for credit cards and area-code validation for SSNs, plus email, phone, IPv4, Aadhaar) to replace sensitive strings with `[REDACTED_EMAIL]`, `[REDACTED_PHONE]`, etc.
+## `backend/core/pii.py` — PII Shield & Delimiter Sanitizer
+Runs **before** any text leaves the machine to an external API (across query text, multimodal message lists, `inline_context`, and OCR/STT upload outputs). Uses validated regular expressions (including Luhn checks for credit cards and area-code validation for SSNs, plus email, phone, IPv4, Aadhaar, and API tokens) to replace sensitive strings with `[REDACTED_EMAIL]`, `[REDACTED_PHONE]`, etc. Also neutralizes closing `<retrieved_context>` / `<tool_result>` tags via `sanitize_prompt_delimiters`.
 
 ## `backend/providers/` — Multi-Provider Adapters, Key Pool & Circuit Breakers
 - `base.py`: Common `ProviderAdapter` interface (`complete`, `stream`, error classification).
@@ -36,7 +36,8 @@ Takes a `PathwayPlan`, computes node dependencies (`in_degree`), and runs all re
 - `bandit.py`: Disjoint LinUCB contextual bandit updating arm parameters online from quality, cost savings, latency savings, and user thumbs-up/down feedback.
 - `cache.py`: Exact + MiniLM cosine-similarity cache (`>= 0.95`) with TTL expiry and LRU eviction.
 
-## `backend/core/orchestrator.py` & `backend/api/` — End-to-End Pipeline & OpenAI Gateway
-- `orchestrator.py`: Runs `PII Shield -> Cache -> Estimator -> Planner/Bandit -> DAGExecutor -> Confidence -> Controller -> Counterfactual -> RouteReceipt`.
-- `backend/api/`: FastAPI app exposing `/v1/chat/completions` (OpenAI-compatible + streaming + `X-NeuroRoute-*` headers), `/api/route`, `/api/stream/{id}` (SSE), `/api/feedback`, `/api/policy`, `/api/bench/*`, `/api/upload`, and `/health`.
+## `backend/core/orchestrator.py`, `replay.py` & `backend/api/` — End-to-End Pipeline & OpenAI Gateway
+- `orchestrator.py`: Runs `PII Shield -> Replay check -> Cache -> Estimator -> Planner/Bandit -> DAGExecutor -> Confidence -> Controller -> Counterfactual -> RouteReceipt`. Router (`router_model.json`) and calibrator (`calibrator.json`) are loaded from safe JSON artifacts rather than `pickle`.
+- `replay.py`: Replays verified recorded benchmark items from `bench/results/*.json` (labelled `replayed`) when Replay mode is enabled or when all live providers fail.
+- `backend/api/`: FastAPI app protected by pure-ASGI streaming size/rate limits and optional `NEUROROUTE_API_KEY` Bearer auth, exposing `/v1/chat/completions`, `/api/route`, `/api/receipts/{request_id}`, `/api/stream/{id}`, `/api/feedback`, `/api/policy`, `/api/bench/*`, `/api/upload` (magic-byte verified OCR + Groq Whisper STT), and `/health`.
 

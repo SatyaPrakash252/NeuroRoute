@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Plug, Send } from "lucide-react";
-import { fetchHealth, type HealthResponse } from "../lib/api";
+import { authHeaders, fetchHealth, type HealthResponse } from "../lib/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || window.location.origin;
 
@@ -39,7 +39,7 @@ print(resp.choices[0].message.content)`;
     try {
       const res = await fetch("/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           model: "neuroroute-auto",
           messages: [{ role: "user", content: prompt }],

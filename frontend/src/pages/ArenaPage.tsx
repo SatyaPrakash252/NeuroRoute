@@ -30,6 +30,7 @@ export function ArenaPage({ policy }: ArenaPageProps) {
           policy: { quality_bias: 1.0 },
           max_shadow_cost: 0.5,
           max_escalations: 0,
+          force_template: "T3_large_verify",
         }),
       ]);
       setNeuroRes(nr);

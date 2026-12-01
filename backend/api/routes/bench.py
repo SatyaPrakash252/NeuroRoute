@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import statistics
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.core.config import RESULTS_DIR, get_git_commit
+from backend.core.confidence import compute_ece, compute_reliability_diagram
+from backend.core.config import DATASETS_DIR, RESULTS_DIR, get_git_commit
 from backend.core.types import BenchmarkRun
 
 router = APIRouter()
@@ -56,6 +59,91 @@ async def get_bench_run(filename: str) -> dict[str, Any]:
     with open(target, encoding="utf-8") as f:
         data: dict[str, Any] = json.load(f)
     return data
+
+
+def _load_category_map() -> dict[str, str]:
+    cats: dict[str, str] = {}
+    splits_dir = DATASETS_DIR / "splits"
+    if splits_dir.exists():
+        for path in splits_dir.glob("*.jsonl"):
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                        if row.get("id") and row.get("category"):
+                            cats[str(row["id"])] = str(row["category"])
+                    except json.JSONDecodeError:
+                        continue
+    return cats
+
+
+def _infer_category(query_id: str, cat_map: dict[str, str]) -> str:
+    if query_id in cat_map:
+        return cat_map[query_id]
+    if query_id.startswith("gsm8k"):
+        return "math"
+    if query_id.startswith("hr_"):
+        return "high_risk"
+    if query_id.startswith("faq"):
+        return "easy"
+    if query_id.startswith("arc"):
+        return "reasoning"
+    if query_id.startswith(("hotpot", "trivia")):
+        return "rag_qa"
+    return "other"
+
+
+@router.get("/api/bench/runs/{filename}/analysis")
+async def analyze_bench_run(filename: str) -> dict[str, Any]:
+    """Compute per-category breakdown and reliability bins from a stored run file."""
+    safe_name = Path(filename).name
+    target = RESULTS_DIR / safe_name
+    if not target.exists() or target.suffix != ".json":
+        raise HTTPException(status_code=404, detail="Benchmark run file not found")
+    with open(target, encoding="utf-8") as f:
+        data: dict[str, Any] = json.load(f)
+
+    results = data.get("results", [])
+    cat_map = _load_category_map()
+    by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    probs: list[float] = []
+    labels: list[int] = []
+
+    for r in results:
+        cat = _infer_category(str(r.get("query_id", "")), cat_map)
+        by_cat[cat].append(r)
+        if r.get("confidence") is not None:
+            probs.append(float(r["confidence"]))
+            labels.append(1 if r.get("correct") else 0)
+
+    categories: list[dict[str, Any]] = []
+    for cat, items in sorted(by_cat.items()):
+        acc = sum(1 for x in items if x.get("correct")) / len(items)
+        avg_cost_1k = (sum(float(x.get("shadow_cost") or 0.0) for x in items) / len(items)) * 1000.0
+        lats = sorted(float(x.get("latency_ms") or 0.0) for x in items)
+        categories.append(
+            {
+                "category": cat,
+                "count": len(items),
+                "accuracy_pct": round(acc * 100.0, 1),
+                "shadow_cost_per_1k": round(avg_cost_1k, 4),
+                "p50_latency_ms": round(statistics.median(lats), 1) if lats else 0.0,
+            }
+        )
+
+    reliability = compute_reliability_diagram(probs, labels, n_bins=5) if probs else []
+    ece = compute_ece(probs, labels) if probs else None
+    return {
+        "file": safe_name,
+        "system_id": data.get("system_id"),
+        "split": data.get("split"),
+        "categories": categories,
+        "reliability_bins": reliability,
+        "ece": ece,
+    }
 
 
 @router.post("/api/bench/run")
