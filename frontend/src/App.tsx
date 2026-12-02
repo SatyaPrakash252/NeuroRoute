@@ -3,12 +3,14 @@ import {
   Activity,
   FlaskConical,
   Info,
+  KeyRound,
   Monitor,
   Plug,
   Presentation,
   Swords,
   Zap,
 } from "lucide-react";
+import { getApiKey, setApiKey } from "./lib/api";
 import { AboutPage } from "./pages/AboutPage";
 import { ArenaPage } from "./pages/ArenaPage";
 import { BenchmarkLabPage } from "./pages/BenchmarkLabPage";
@@ -32,6 +34,9 @@ export default function App() {
   const [tab, setTab] = useState<TabId>("console");
   const [policy, setPolicy] = useState<PolicyDial>({ quality_bias: 0.5 });
   const [presenterMode, setPresenterMode] = useState(false);
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState(() => getApiKey());
+  const [hasKey, setHasKey] = useState(() => Boolean(getApiKey()));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -89,19 +94,61 @@ export default function App() {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setPresenterMode((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-              presenterMode
-                ? "border-sky-400 bg-sky-500/15 text-sky-300"
-                : "border-slate-700 text-slate-300 hover:bg-slate-800"
-            }`}
-            title="Toggle large-type presenter mode"
-          >
-            <Presentation className="h-3.5 w-3.5" />
-            {presenterMode ? "Presenter On" : "Presenter"}
-          </button>
+          <div className="flex items-center gap-2">
+            {showKeyInput ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setApiKey(apiKeyDraft);
+                  setHasKey(Boolean(apiKeyDraft.trim()));
+                  setShowKeyInput(false);
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="password"
+                  value={apiKeyDraft}
+                  onChange={(e) => setApiKeyDraft(e.target.value)}
+                  placeholder="NEUROROUTE_API_KEY"
+                  className="w-36 rounded-lg border border-slate-700 bg-[#10141f] px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-sky-500 px-2 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                >
+                  Save
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowKeyInput(true)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                  hasKey
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : "border-slate-700 text-slate-300 hover:bg-slate-800"
+                }`}
+                title="Set gateway NEUROROUTE_API_KEY for authenticated backends"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {hasKey ? "Key Set" : "API Key"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPresenterMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                presenterMode
+                  ? "border-sky-400 bg-sky-500/15 text-sky-300"
+                  : "border-slate-700 text-slate-300 hover:bg-slate-800"
+              }`}
+              title="Toggle large-type presenter mode"
+            >
+              <Presentation className="h-3.5 w-3.5" />
+              {presenterMode ? "Presenter On" : "Presenter"}
+            </button>
+          </div>
         </div>
       </header>
 

@@ -8,12 +8,33 @@ import type {
 } from "../types/generated";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
-const API_KEY = import.meta.env.VITE_API_KEY ?? "";
+const ENV_API_KEY = import.meta.env.VITE_API_KEY ?? "";
+const STORAGE_API_KEY = "neuroroute_api_key";
+
+export function getApiKey(): string {
+  if (ENV_API_KEY) return ENV_API_KEY;
+  if (typeof window !== "undefined") {
+    return window.localStorage.getItem(STORAGE_API_KEY) ?? "";
+  }
+  return "";
+}
+
+export function setApiKey(key: string): void {
+  if (typeof window !== "undefined") {
+    const trimmed = key.trim();
+    if (trimmed) {
+      window.localStorage.setItem(STORAGE_API_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(STORAGE_API_KEY);
+    }
+  }
+}
 
 export function authHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
-  if (API_KEY) {
-    headers["Authorization"] = `Bearer ${API_KEY}`;
+  const key = getApiKey();
+  if (key) {
+    headers["Authorization"] = `Bearer ${key}`;
   }
   return headers;
 }
@@ -110,7 +131,8 @@ export function subscribeToStream(
   onEvent: (ev: SSENodeEvent) => void,
   onError?: () => void
 ): () => void {
-  const qs = API_KEY ? `?api_key=${encodeURIComponent(API_KEY)}` : "";
+  const key = getApiKey();
+  const qs = key ? `?api_key=${encodeURIComponent(key)}` : "";
   const es = new EventSource(`${API_BASE}/api/stream/${requestId}${qs}`);
   const eventTypes = ["node_start", "node_complete", "node_error", "escalation", "done"];
   for (const t of eventTypes) {
