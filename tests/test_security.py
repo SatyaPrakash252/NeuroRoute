@@ -292,3 +292,9 @@ def test_upload_rejects_spoofed_magic_bytes(tmp_path) -> None:
             files={"file": ("fake.png", b"not-actually-a-png", "image/png")},
         )
         assert r.status_code == 415
+
+
+@pytest.mark.security
+def test_inline_comment_in_empty_api_key_treated_as_unset() -> None:
+    s = Settings(neuroroute_api_key="  # Optional: protect endpoints with an API key")
+    assert s.neuroroute_api_key == ""

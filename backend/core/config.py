@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 from backend.core.types import ProviderName, Tier, TierConfig
@@ -46,6 +47,13 @@ class Settings(BaseSettings):
     neuroroute_host: str = "0.0.0.0"
     neuroroute_port: int = 8000
     neuroroute_api_key: str = ""  # Optional gateway auth
+
+    @field_validator("neuroroute_api_key", mode="before")
+    @classmethod
+    def _strip_empty_env_comment(cls, v: Any) -> str:
+        """Ignore unstripped inline comments (e.g. `NEUROROUTE_API_KEY= # Optional...`) in .env."""
+        s = str(v or "").strip()
+        return "" if s.startswith("#") else s
 
     # --- Security ---
     neuroroute_cors_origins: str = "http://localhost:5173,http://localhost:3000"
