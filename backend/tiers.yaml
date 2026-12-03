@@ -1,0 +1,78 @@
+# NeuroRoute — Tier Configuration
+# Provider-agnostic tier definitions. The key pool selects the best available
+# provider at runtime based on health, rate limits, and circuit breaker state.
+#
+# Models verified available via API as of 2026-11-27.
+# If a model stops being free, update this file and the system adapts.
+
+tiers:
+  T0:
+    description: "No LLM — cache hit, tool-only, or trivial template"
+    providers: [local]
+    models: {}
+    max_tokens: 0
+    temperature: 0.0
+    shadow_input_per_1m: 0.0
+    shadow_output_per_1m: 0.0
+
+  T1:
+    description: "Small / fast model for easy queries"
+    providers: [google_ai, groq]
+    models:
+      google_ai: "gemini-3.5-flash-lite"       # Gemini 3.5 Flash-Lite: fastest, cheapest
+      groq: "openai/gpt-oss-20b"               # GPT-OSS 20B on Groq LPU
+    max_tokens: 1024
+    temperature: 0.2
+    shadow_input_per_1m: 0.075
+    shadow_output_per_1m: 0.30
+
+  T2:
+    description: "Medium model for moderate queries, often paired with RAG"
+    providers: [google_ai, groq, openrouter]
+    models:
+      google_ai: "gemini-3.5-flash"             # Gemini 3.5 Flash: good balance
+      groq: "qwen/qwen3.8-27b"                  # Qwen 3.8 27B on Groq
+      openrouter: "google/gemma-4-31b-it:free"  # Gemma 4 31B on OpenRouter
+    max_tokens: 2048
+    temperature: 0.3
+    shadow_input_per_1m: 0.15
+    shadow_output_per_1m: 0.60
+
+  T3:
+    description: "Large / reasoning model for hard queries"
+    providers: [google_ai, groq, openrouter]
+    models:
+      google_ai: "gemini-2.5-flash"              # Gemini 2.5 Flash (thinking model, free tier)
+      groq: "openai/gpt-oss-120b"                # GPT-OSS 120B on Groq
+      openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free"  # Nemotron Ultra on OpenRouter
+    max_tokens: 8192
+    temperature: 0.3
+    shadow_input_per_1m: 2.50
+    shadow_output_per_1m: 10.00
+
+  V:
+    description: "Verifier — MUST be from a different model family than the answerer"
+    providers: [groq, google_ai, openrouter]
+    models:
+      # Strategy: if answerer is Gemini, verify with GPT-OSS/Qwen; and vice versa.
+      # The executor enforces cross-family verification.
+      groq: "openai/gpt-oss-20b"
+      google_ai: "gemini-3.5-flash"
+      openrouter: "google/gemma-4-26b-a4b-it:free"
+    max_tokens: 1024
+    temperature: 0.1
+    shadow_input_per_1m: 0.15
+    shadow_output_per_1m: 0.60
+
+# Provider-level rate limits (from docs, Nov 2026)
+# These are APPROXIMATE — the key pool tracks actual usage and adapts.
+provider_limits:
+  google_ai:
+    rpm: 15          # Conservative; actual may be higher per model
+    rpd: 1500
+    tpm: 1000000     # Very generous on free tier
+  groq:
+    rpm: 30
+    rpd: 1000
+    tpm: 8000
+    tpd: 200000

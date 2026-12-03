@@ -1,0 +1,52 @@
+# NeuroRoute — Shadow Pricing
+# 
+# Since all providers are FREE tier, we report "shadow cost" using
+# published list prices for equivalent-class models. This lets us
+# demonstrate cost savings meaningfully.
+#
+# All prices are USD per 1 million tokens. Sources cited.
+# UI always labels these as "shadow $, indicative".
+
+shadow_prices:
+  T1_small:
+    description: "Equivalent to Gemini Flash-Lite / GPT-4o-mini class"
+    input_per_1m: 0.075
+    output_per_1m: 0.30
+    source: "Google AI pricing page, Nov 2026"
+
+  T2_medium:
+    description: "Equivalent to Gemini Flash / Claude Haiku class"
+    input_per_1m: 0.15
+    output_per_1m: 0.60
+    source: "Google AI / Anthropic pricing pages, Nov 2026"
+
+  T3_large:
+    description: "Equivalent to GPT-4o / Claude Sonnet / Gemini Pro class"
+    input_per_1m: 2.50
+    output_per_1m: 10.00
+    source: "OpenAI / Anthropic pricing pages, Nov 2026"
+
+  V_verifier:
+    description: "Same as T2 (medium model used for verification)"
+    input_per_1m: 0.15
+    output_per_1m: 0.60
+    source: "Same as T2"
+
+  embedding:
+    description: "Local MiniLM via fastembed — no API cost, shadow only"
+    input_per_1m: 0.02
+    output_per_1m: 0.0
+    source: "OpenAI text-embedding-3-small equivalent"
+
+# Relative compute units (dimensionless, for comparison charts)
+# T1 = 1 unit baseline
+compute_units:
+  T0: 0.1
+  T1: 1.0
+  T2: 3.0
+  T3: 15.0
+  V: 3.0
+  retrieve: 0.5
+  tool: 0.1
+  ocr: 1.0
+  stt: 2.0
