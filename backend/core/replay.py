@@ -13,12 +13,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from backend.core.config import DATASETS_DIR, RESULTS_DIR, get_git_commit
+from backend.core.planner import PathwayPlanner
 from backend.core.types import (
     Budget,
     ComplexitySignals,
     ConfidenceReport,
     Counterfactual,
-    PathwayPlan,
+    NodeResult,
+    NodeStatus,
     PolicyDial,
     ReceiptTotals,
     RouteReceipt,
@@ -170,14 +172,31 @@ class ReplayStore:
         if rec.abstained and "abstained" not in flags:
             flags.append("abstained")
 
-        plan = PathwayPlan(
+        planner = PathwayPlanner()
+        plan = planner.build_plan(
             request_id=request_id,
+            query=query,
             signals=signals,
-            budget=budget,
-            nodes=[],
             template_id=rec.template_used,
-            planner_version="replay-v1",
+            budget=budget,
+            policy=policy,
         )
+        plan.planner_version = "replay-v1"
+        node_results: list[NodeResult] = []
+        for idx, node in enumerate(plan.nodes):
+            is_last = idx == len(plan.nodes) - 1
+            node_results.append(
+                NodeResult(
+                    id=node.id,
+                    type=node.type,
+                    status=NodeStatus.SUCCESS,
+                    latency_ms=rec.latency_ms if is_last else 0.0,
+                    tokens_in=rec.tokens_total if is_last else 0,
+                    shadow_cost=rec.shadow_cost if is_last else 0.0,
+                    model_id=f"replay:{rec.system_id}",
+                    output_ref=f"replayed from {rec.source_file}",
+                )
+            )
         conf_val = rec.confidence if rec.confidence is not None else 0.80
         savings_pct = (
             ((fixed_cost - rec.shadow_cost) / fixed_cost) * 100.0 if fixed_cost > 0 else 0.0
@@ -196,14 +215,14 @@ class ReplayStore:
             query=query,
             answer=f"{header}{rec.answer}",
             plans=[plan],
-            node_results=[],
+            node_results=node_results,
             escalations=[],
             totals=ReceiptTotals(
                 shadow_cost=rec.shadow_cost,
                 latency_ms=rec.latency_ms,
                 tokens_in=rec.tokens_total,
                 tokens_out=0,
-                nodes_executed=0,
+                nodes_executed=len(node_results),
             ),
             confidence=ConfidenceReport(
                 final=conf_val,

@@ -49,8 +49,8 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
         setQuery(res.receipt.query);
         setResponse(res);
       })
-      .catch(() => {
-        // ignore missing shared receipt
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load shared receipt");
       });
   }, []);
 
@@ -305,9 +305,16 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Live Execution Pathway DAG
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Live Execution Pathway DAG
+              </h2>
+              {response?.receipt.flags.includes("replayed") && (
+                <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                  REPLAYED
+                </span>
+              )}
+            </div>
             {signals && (
               <div className="flex flex-wrap gap-2 font-mono text-[11px]">
                 <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">

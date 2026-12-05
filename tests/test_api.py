@@ -206,6 +206,10 @@ def test_replay_mode_and_provider_unavailable_fallback(tmp_path) -> None:
         rep_data = rep.json()
         assert "replayed" in rep_data["receipt"]["flags"]
         assert "[Replay from" in rep_data["answer"]
+        assert len(rep_data["receipt"]["plans"][0]["nodes"]) >= 1
+        assert len(rep_data["receipt"]["node_results"]) == len(
+            rep_data["receipt"]["plans"][0]["nodes"]
+        )
 
         # Automatic fallback to replay when live providers all fail
         fb = client.post(

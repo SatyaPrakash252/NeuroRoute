@@ -39,8 +39,9 @@ export function BenchmarkLabPage() {
     try {
       const a = await fetchBenchRunAnalysis(filename);
       setAnalysis(a);
-    } catch {
+    } catch (err) {
       setAnalysis(null);
+      setError(err instanceof Error ? err.message : "Failed to analyze benchmark run");
     }
   };
 
