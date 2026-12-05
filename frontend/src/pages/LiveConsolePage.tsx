@@ -38,6 +38,7 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
   const [activeNodes, setActiveNodes] = useState<string[]>([]);
   const [feedbackSent, setFeedbackSent] = useState<"up" | "down" | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [replayMode, setReplayMode] = useState(false);
 
   useEffect(() => {
@@ -105,12 +106,27 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
   };
 
   const handleUpload = async (file: File) => {
+    setUploading(true);
+    setError(null);
     try {
       const up = await uploadMediaFile(file);
-      setUploadNote(`Extracted from ${up.filename} (${up.modality}): ${up.extracted_text}`);
-      setQuery((prev) => (prev ? `${prev}\n\n[Attachment text]: ${up.extracted_text}` : up.extracted_text));
+      const txt = up.extracted_text.trim();
+      const isStatusOnly =
+        !txt ||
+        txt.startsWith("[STT ") ||
+        txt.startsWith("[OCR ") ||
+        txt.startsWith("[Audio ") ||
+        txt.startsWith("[Empty ");
+      if (isStatusOnly) {
+        setUploadNote(`${up.filename} (${up.modality}): ${txt || "No text detected"}`);
+      } else {
+        setUploadNote(`Extracted from ${up.filename} (${up.modality}): ${txt}`);
+        setQuery((prev) => (prev ? `${prev}\n\n[Attachment text]: ${txt}` : txt));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -119,8 +135,8 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
     try {
       await submitFeedback(response.request_id, rating);
       setFeedbackSent(rating);
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to record feedback");
     }
   };
 
@@ -234,9 +250,10 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
           <div className="flex items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
               <Upload className="h-3.5 w-3.5" />
-              Image OCR
+              {uploading ? "Extracting..." : "Image OCR"}
               <input
                 type="file"
+                disabled={uploading}
                 accept="image/png,image/jpeg,image/webp"
                 className="hidden"
                 onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
@@ -244,9 +261,10 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
             </label>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
               <Mic className="h-3.5 w-3.5" />
-              Audio STT
+              {uploading ? "Transcribing..." : "Audio STT"}
               <input
                 type="file"
+                disabled={uploading}
                 accept="audio/*"
                 className="hidden"
                 onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
@@ -315,7 +333,12 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
               </div>
             )}
           </div>
-          <DagFlow nodes={latestNodes} results={nodeResults} activeNodeIds={activeNodes} />
+          <DagFlow
+            nodes={latestNodes}
+            results={nodeResults}
+            activeNodeIds={activeNodes}
+            isReplayed={response?.receipt.flags.includes("replayed")}
+          />
         </div>
 
         <div className="space-y-4">

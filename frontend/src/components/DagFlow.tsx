@@ -13,6 +13,7 @@ interface DagFlowProps {
   nodes: DAGNode[];
   results: NodeResult[];
   activeNodeIds: string[];
+  isReplayed?: boolean;
 }
 
 const STATUS_BORDER: Record<NodeStatus | "idle", string> = {
@@ -25,7 +26,7 @@ const STATUS_BORDER: Record<NodeStatus | "idle", string> = {
   skipped: "#64748b",
 };
 
-export function DagFlow({ nodes, results, activeNodeIds }: DagFlowProps) {
+export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowProps) {
   const { rfNodes, rfEdges } = useMemo(() => {
     const resultMap = new Map<string, NodeResult>();
     for (const r of results) {
@@ -130,8 +131,10 @@ export function DagFlow({ nodes, results, activeNodeIds }: DagFlowProps) {
 
   if (nodes.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#0d111a] text-sm text-slate-500">
-        Submit a query or click a Demo Query above to watch the execution DAG build live.
+      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#0d111a] px-6 text-center text-sm text-slate-400">
+        {isReplayed
+          ? "Replayed from stored benchmark run (no live node execution). Inspect the Route Receipt below for recorded cost, latency, and source commit."
+          : "Submit a query or click a Demo Query above to watch the execution DAG build live."}
       </div>
     );
   }

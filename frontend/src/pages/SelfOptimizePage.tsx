@@ -27,6 +27,7 @@ interface DriftPoint {
 
 export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePageProps) {
   const [bandit, setBandit] = useState<BanditState | null>(null);
+  const [loadingState, setLoadingState] = useState(true);
   const [driftRunning, setDriftRunning] = useState(false);
   const [driftCurve, setDriftCurve] = useState<DriftPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,8 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
       setBandit(st.bandit);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch router state");
+    } finally {
+      setLoadingState(false);
     }
   };
 
@@ -49,8 +52,8 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
     onPolicyChange(next);
     try {
       await updatePolicy(next);
-    } catch {
-      // keep optimistic UI
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to persist policy dial");
     }
   };
 
@@ -145,7 +148,11 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
           <div className="mt-3 rounded bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>
         )}
 
-        {driftCurve.length > 0 && (
+        {driftCurve.length === 0 ? (
+          <div className="mt-4 flex h-44 items-center justify-center rounded-lg border border-dashed border-slate-800 bg-[#0b0e15] px-4 text-center text-xs text-slate-500">
+            Click <strong>Run Live Drift Stream</strong> to watch real shadow cost and calibrated confidence adapt across a 6-step workload shift.
+          </div>
+        ) : (
           <div className="mt-4 h-56">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={driftCurve}>
@@ -179,7 +186,11 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
       </div>
 
       {/* Bandit Arm Table */}
-      {bandit && (
+      {loadingState && !bandit ? (
+        <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4 text-xs text-slate-400">
+          Loading LinUCB bandit state...
+        </div>
+      ) : bandit ? (
         <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
           <div className="mb-3 flex items-center justify-between text-xs">
             <span className="font-semibold uppercase text-slate-400">
@@ -210,7 +221,7 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
             </table>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

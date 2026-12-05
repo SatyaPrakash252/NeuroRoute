@@ -100,6 +100,13 @@ export function ArenaPage({ policy }: ArenaPageProps) {
         </div>
       )}
 
+      {!neuroRes && !fixedRes && !running && !error && (
+        <div className="rounded-xl border border-dashed border-slate-800 bg-[#0d111a] p-8 text-center text-sm text-slate-400">
+          Pick a demo query or enter your own above and click <strong>Run Race</strong> to compare
+          NeuroRoute against the Fixed B3 Pipeline (<code className="text-sky-300">T3_large_verify</code>).
+        </div>
+      )}
+
       {(neuroRes || fixedRes) && (
         <>
           {/* Race Bars */}

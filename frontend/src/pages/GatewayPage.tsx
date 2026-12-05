@@ -10,12 +10,17 @@ export function GatewayPage() {
   const [reply, setReply] = useState<string | null>(null);
   const [headers, setHeaders] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [copiedTab, setCopiedTab] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchHealth().then(setHealth).catch(() => {});
+    fetchHealth()
+      .then(setHealth)
+      .catch((err) => setHealthError(err instanceof Error ? err.message : "Health check failed"));
   }, []);
 
+  const escapedPrompt = JSON.stringify(prompt);
   const pythonSnippet = `from openai import OpenAI
 
 client = OpenAI(
@@ -25,17 +30,19 @@ client = OpenAI(
 
 resp = client.chat.completions.create(
     model="neuroroute-auto",
-    messages=[{"role": "user", "content": "${prompt}"}],
+    messages=[{"role": "user", "content": ${escapedPrompt}}],
 )
 print(resp.choices[0].message.content)`;
 
   const curlSnippet = `curl -i ${API_BASE}/v1/chat/completions \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"neuroroute-auto","messages":[{"role":"user","content":"${prompt}"}]}'`;
+  -d '{"model":"neuroroute-auto","messages":[{"role":"user","content":${escapedPrompt}}]}'`;
 
   const runPlayground = async () => {
     setLoading(true);
+    setError(null);
     setReply(null);
+    setHeaders({});
     try {
       const res = await fetch("/v1/chat/completions", {
         method: "POST",
@@ -50,10 +57,15 @@ print(resp.choices[0].message.content)`;
         if (k.toLowerCase().startsWith("x-neuroroute")) h[k] = v;
       });
       setHeaders(h);
+      if (!res.ok) {
+        const errText = await res.text();
+        setError(`Gateway request failed (${res.status}): ${errText}`);
+        return;
+      }
       const data = await res.json();
       setReply(data.choices?.[0]?.message?.content ?? JSON.stringify(data));
     } catch (err) {
-      setReply(err instanceof Error ? err.message : "Request failed");
+      setError(err instanceof Error ? err.message : "Request failed");
     } finally {
       setLoading(false);
     }
@@ -127,6 +139,11 @@ print(resp.choices[0].message.content)`;
             Send
           </button>
         </div>
+        {error && (
+          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            {error}
+          </div>
+        )}
         {reply && (
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="rounded bg-[#090b10] p-3 text-sm text-slate-200">{reply}</div>
@@ -147,7 +164,11 @@ print(resp.choices[0].message.content)`;
         <div className="mb-3 text-xs font-semibold uppercase text-slate-400">
           Provider Key Pool &amp; Circuit Breakers
         </div>
-        {!health || health.providers.length === 0 ? (
+        {healthError ? (
+          <div className="text-xs text-rose-300">{healthError}</div>
+        ) : !health ? (
+          <div className="text-xs text-slate-400">Checking provider pool status...</div>
+        ) : health.providers.length === 0 ? (
           <div className="text-xs text-amber-300">
             No live provider API keys configured in <code>.env</code> yet. Add keys for Google AI Studio, Groq, or OpenRouter.
           </div>
