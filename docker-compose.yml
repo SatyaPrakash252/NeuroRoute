@@ -9,6 +9,8 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:////app/data/neuroroute.db
     volumes:
       - ./bench/results:/app/bench/results
       - neuroroute-db:/app/data

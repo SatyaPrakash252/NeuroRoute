@@ -41,7 +41,7 @@ docker-compose up --build
 
 ## Benchmark Results (Test Split, N=30)
 
-All results generated from real stored run files in [`bench/results/`](file:///d:/SNH-AI-02/bench/results/) and committed with git SHA `6b2c8a5`.
+All results generated from real stored run files in [`../bench/results/`](../bench/results/) and committed at git SHA `6b2c8a5`.
 
 | System | Accuracy | Shadow $/1k | p50 (ms) | p95 (ms) | ECE | Errors |
 |--------|----------|-------------|----------|----------|-----|--------|
@@ -52,14 +52,14 @@ All results generated from real stored run files in [`bench/results/`](file:///d
 | **B5 NeuroRoute** | 80.00% | \$1.10 | 851 | 6032 | **0.064** | **0** |
 | **B6 NeuroRoute+Bandit** | **86.67%** | \$2.37 | 1586 | 6172 | 0.128 | 1 |
 
-**B6 matches B3's accuracy (86.67%) at 43.5% lower cost and 2.1× lower p50 latency, with far fewer errors.**
+**B6 matches B3's accuracy (86.67%) at 43.5% lower shadow cost and 2.1× lower p50 latency, with far fewer errors.**
 
-> Dollar figures are indicative shadow prices from `pricing.yaml` — all inference runs on \$0 free tiers. See [DISCLOSURE.md](file:///d:/SNH-AI-02/docs/DISCLOSURE.md).
+> Dollar figures are indicative shadow prices from `pricing.yaml` — all inference runs on \$0 free tiers. See [DISCLOSURE.md](DISCLOSURE.md).
 
 ## Documentation
-- [ARCHITECTURE.md](file:///d:/SNH-AI-02/docs/ARCHITECTURE.md) — System architecture & data flow
-- [DECISIONS.md](file:///d:/SNH-AI-02/docs/DECISIONS.md) — Engineering rationale & trade-offs
-- [EXPLAINED.md](file:///d:/SNH-AI-02/docs/EXPLAINED.md) — Plain-language walkthrough of every module
-- [DISCLOSURE.md](file:///d:/SNH-AI-02/docs/DISCLOSURE.md) — Models, APIs, datasets, licences & AI assistance
-- [LIMITATIONS.md](file:///d:/SNH-AI-02/docs/LIMITATIONS.md) — Honest limitations & failure modes
-- [DEMO_SCRIPT.md](file:///d:/SNH-AI-02/docs/DEMO_SCRIPT.md) — 3-minute hackathon demo walkthrough
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture & data flow
+- [DECISIONS.md](DECISIONS.md) — Engineering rationale & trade-offs
+- [EXPLAINED.md](EXPLAINED.md) — Plain-language walkthrough of every module
+- [DISCLOSURE.md](DISCLOSURE.md) — Models, APIs, datasets, licences & AI assistance
+- [LIMITATIONS.md](LIMITATIONS.md) — Honest limitations & failure modes
+- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 3-minute hackathon demo walkthrough

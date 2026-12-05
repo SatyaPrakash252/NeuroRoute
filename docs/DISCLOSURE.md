@@ -16,8 +16,7 @@
 | Model / Tool | Library | Licence | Purpose |
 |---|---|---|---|
 | `sentence-transformers/all-MiniLM-L6-v2` | `fastembed` (ONNX Runtime) | Apache 2.0 | Query embeddings for complexity estimator, semantic cache, and FAISS RAG |
-| `rapidocr-onnxruntime` | RapidOCR | Apache 2.0 | Local OCR for uploaded images |
-| `faster-whisper` (fallback) | CTranslate2 / OpenAI Whisper | MIT | Local STT fallback if Groq Whisper quota is exhausted |
+| `rapidocr-onnxruntime` | RapidOCR | Apache 2.0 | Local OCR for uploaded images (`/api/upload`) |
 
 ## 3. Datasets
 
