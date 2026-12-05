@@ -9,7 +9,7 @@ interface ArenaPageProps {
 }
 
 export function ArenaPage({ policy }: ArenaPageProps) {
-  const [query, setQuery] = useState(FOUR_DEMO_QUERIES[0].query);
+  const [query, setQuery] = useState(FOUR_DEMO_QUERIES[2].query);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [neuroRes, setNeuroRes] = useState<RouteResponse | null>(null);
@@ -103,8 +103,13 @@ export function ArenaPage({ policy }: ArenaPageProps) {
 
       {!neuroRes && !fixedRes && !running && !error && (
         <div className="rounded border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] p-8 text-center text-xs text-[var(--text-secondary)]">
-          Pick a stored prompt or enter your own and click <strong>Run Race</strong> to compare
-          NeuroRoute against Fixed B3 (<code className="text-amber-300">T3_large_verify</code>).
+          <p>
+            Pick a stored prompt or enter your own and click <strong>Run Race</strong> to compare
+            NeuroRoute against Fixed B3 (<code className="text-amber-300">T3_large_verify</code>).
+          </p>
+          <p className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
+            Single-query race. Benchmark Lab has the N=30 evidence.
+          </p>
         </div>
       )}
 
@@ -211,6 +216,10 @@ export function ArenaPage({ policy }: ArenaPageProps) {
               </p>
             </div>
           </div>
+
+          <p className="font-mono text-xs text-[var(--text-muted)]">
+            Single-query race. Benchmark Lab has the N=30 evidence.
+          </p>
         </>
       )}
     </div>
