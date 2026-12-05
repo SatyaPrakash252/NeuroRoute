@@ -8,11 +8,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
+ENV PYTHONPATH=/app
+ENV FASTEMBED_CACHE_PATH=/app/fastembed_cache
+
+# Bake MiniLM ONNX embedding weights into the image to eliminate cold-start downloads
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='sentence-transformers/all-MiniLM-L6-v2')"
+
 COPY backend /app/backend
 COPY bench /app/bench
-
-ENV PYTHONPATH=/app
-ENV FASTEMBED_CACHE_PATH=/tmp/fastembed_cache
 
 EXPOSE 8000
 
