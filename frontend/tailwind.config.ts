@@ -4,17 +4,17 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
       },
       colors: {
-        canvas: "#090b10",
-        panel: "#10141f",
-        border: "#1f2738",
-        accent: "#38bdf8",
-        cost: "#10b981",
-        latency: "#f59e0b",
-        risk: "#ef4444",
+        canvas: "var(--bg-canvas)",
+        panel: "var(--bg-panel)",
+        inset: "var(--bg-inset)",
+        hairline: "var(--border-hairline)",
+        signal: "var(--signal-amber)",
+        savings: "var(--signal-teal)",
+        risk: "var(--signal-risk)",
       },
     },
   },

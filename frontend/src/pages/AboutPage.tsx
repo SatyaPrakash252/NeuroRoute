@@ -1,46 +1,47 @@
-import { ShieldAlert, Cpu, Database } from "lucide-react";
+import { Cpu, Database, ShieldAlert } from "lucide-react";
 
 export function AboutPage() {
   const stages = [
-    "Ingress + PII Shield",
-    "Semantic Cache",
-    "Complexity Estimator",
-    "Pathway Planner + LinUCB",
-    "Async DAG Executor",
-    "Calibrated Confidence",
-    "VoC Controller",
+    { step: "01", name: "Ingress + PII Shield" },
+    { step: "02", name: "Semantic Cache" },
+    { step: "03", name: "Complexity Estimator" },
+    { step: "04", name: "Pathway Planner + LinUCB" },
+    { step: "05", name: "Async DAG Executor" },
+    { step: "06", name: "Calibrated Confidence" },
+    { step: "07", name: "VoC Controller" },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Architecture Flow */}
-      <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
-          <Cpu className="h-4 w-4" />
-          NeuroRoute Architecture Pipeline
+    <div className="space-y-4">
+      <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+        <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+          <Cpu className="h-4 w-4 text-amber-400" aria-hidden="true" />
+          Inference Pipeline Stages
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {stages.map((s, i) => (
-            <div key={s} className="flex items-center gap-2">
-              <span className="rounded-lg border border-sky-500/30 bg-[#090b10] px-3 py-2 font-mono text-xs text-slate-200">
-                {s}
-              </span>
-              {i < stages.length - 1 && <span className="text-sky-400">→</span>}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          {stages.map((s) => (
+            <div
+              key={s.step}
+              className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-2 font-mono text-xs"
+            >
+              <div className="text-[10px] text-amber-300">{s.step}</div>
+              <div className="mt-0.5 text-[var(--text-primary)]">{s.name}</div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Disclosure */}
-      <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
-          <Database className="h-4 w-4" />
+      <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+        <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+          <Database className="h-4 w-4 text-amber-400" aria-hidden="true" />
           Model, API &amp; Dataset Disclosure
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-4 text-xs text-slate-300 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-4 text-xs text-[var(--text-secondary)] md:grid-cols-2">
           <div>
-            <h3 className="font-semibold text-slate-100">Free-Tier Inference Providers</h3>
-            <ul className="mt-1 list-disc space-y-1 pl-4">
+            <h2 className="font-mono text-xs font-semibold uppercase text-[var(--text-primary)]">
+              Free-Tier Inference Providers
+            </h2>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4">
               <li>Google AI Studio: Gemini 3.5 Flash-Lite (T1), Gemini 3.5 Flash (T2/V), Gemini 2.5 Flash (T3)</li>
               <li>Groq: GPT-OSS 20B (T1/V), Qwen 3.8 27B (T2), GPT-OSS 120B (T3), Whisper Large V3 (STT)</li>
               <li>OpenRouter: Gemma 4 31B :free (T2), Gemma 4 26B :free (V), Nemotron 3 Ultra :free (T3)</li>
@@ -48,8 +49,10 @@ export function AboutPage() {
             </ul>
           </div>
           <div>
-            <h3 className="font-semibold text-slate-100">Datasets &amp; Licences</h3>
-            <ul className="mt-1 list-disc space-y-1 pl-4">
+            <h2 className="font-mono text-xs font-semibold uppercase text-[var(--text-primary)]">
+              Datasets &amp; Licences
+            </h2>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4">
               <li>GSM8K (MIT) — math/tool routing</li>
               <li>ARC-Challenge (CC BY-SA 4.0) — multi-choice reasoning</li>
               <li>HotpotQA (CC BY-SA 4.0) — multi-hop RAG + corpus</li>
@@ -60,17 +63,16 @@ export function AboutPage() {
         </div>
       </div>
 
-      {/* Honest Limitations */}
-      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
-          <ShieldAlert className="h-4 w-4" />
+      <div className="rounded border border-orange-500/40 bg-orange-500/10 p-4">
+        <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-orange-300">
+          <ShieldAlert className="h-4 w-4" aria-hidden="true" />
           Honest Limitations
         </div>
-        <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-amber-100/90">
-          <li>Free-tier providers enforce strict RPM/RPD/TPD caps; heavy bursts trigger automatic failover or degraded notice.</li>
-          <li>Dollar costs are indicative &ldquo;shadow $&rdquo; computed from published list prices for equivalent tiers, not actual billing.</li>
-          <li>Multimodal OCR/STT support is lightweight and intended for short single-page images or short audio clips.</li>
-          <li>Regex-based PII redaction catches structured IDs (email, phone, SSN, card, IP) but does not guarantee 100% recall on unstructured names.</li>
+        <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-[var(--text-primary)]">
+          <li>Free-tier providers enforce strict RPM/RPD/TPD caps; bursts trigger automatic failover or 429 guidance.</li>
+          <li>Dollar figures are shadow costs at published list prices (backend/pricing.yaml), not live free-tier spend.</li>
+          <li>Multimodal OCR/STT support is limited to short images or short audio clips via /api/upload.</li>
+          <li>Regex PII redaction catches structured IDs (email, phone, SSN, card, IP) but does not guarantee 100% recall on unstructured names.</li>
         </ul>
       </div>
     </div>

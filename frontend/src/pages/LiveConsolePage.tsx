@@ -5,7 +5,6 @@ import {
   Mic,
   Play,
   Send,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
   Upload,
@@ -26,6 +25,26 @@ import { ReceiptDrawer } from "../components/ReceiptDrawer";
 interface LiveConsolePageProps {
   policy: PolicyDial;
   presenterMode: boolean;
+}
+
+function renderAnswerText(text: string) {
+  return text.split("\n").map((line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <span key={lineIdx}>
+        {parts.map((part, i) =>
+          part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+            <strong key={i} className="font-semibold text-[var(--text-primary)]">
+              {part.slice(2, -2)}
+            </strong>
+          ) : (
+            part
+          )
+        )}
+        {lineIdx < text.split("\n").length - 1 ? "\n" : null}
+      </span>
+    );
+  });
 }
 
 export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps) {
@@ -140,290 +159,367 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
     }
   };
 
-  const latestNodes: DAGNode[] =
-    response?.receipt.plans[response.receipt.plans.length - 1]?.nodes ?? [];
+  const latestPlan = response?.receipt.plans[response.receipt.plans.length - 1];
+  const latestNodes: DAGNode[] = latestPlan?.nodes ?? [];
   const nodeResults: NodeResult[] = response?.receipt.node_results ?? [];
   const signals = response?.receipt.plans[0]?.signals;
   const hasEscalation = (response?.receipt.escalations.length ?? 0) > 0;
   const isAbstained = response?.receipt.flags.includes("abstained") ?? false;
 
-  return (
-    <div className="space-y-6">
-      {/* 10-second First Run Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-semibold text-sky-300">
-            <Sparkles className="h-4 w-4" />
-            10-Second Quick Demo
-          </div>
-          <p className="text-xs text-slate-300">
-            Watch NeuroRoute adapt across Easy (T1), Exact Math (T0), Multi-Hop RAG (T2), and High-Risk Medical (T3/T4 Verify).
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {FOUR_DEMO_QUERIES.map((dq) => (
-            <button
-              key={dq.id}
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setQuery(dq.query);
-                setPersona(dq.persona);
-                runQuery(dq.query, dq.persona);
-              }}
-              className="rounded-lg border border-slate-700 bg-[#10141f] px-2.5 py-1.5 text-xs text-slate-200 hover:border-sky-400 disabled:opacity-50"
-            >
-              {dq.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleRun4Demos}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
-            <Play className="h-3.5 w-3.5" />
-            Try 4 Demo Queries
-          </button>
-        </div>
-      </div>
+  const operationalSummary = response
+    ? `Routed via ${latestPlan?.template_id ?? response.model} (${
+        response.receipt.totals.nodes_executed || latestNodes.length
+      } nodes), ${response.receipt.totals.latency_ms.toFixed(0)} ms, shadow cost $${response.receipt.totals.shadow_cost.toFixed(
+        6
+      )}, confidence ${
+        response.receipt.confidence
+          ? (response.receipt.confidence.final * 100).toFixed(0) + "%"
+          : "--"
+      }.`
+    : null;
 
-      {/* Persona Query Packs */}
-      {!presenterMode && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {PERSONAS.map((p) => (
-            <div
-              key={p.id}
-              onClick={() => setPersona(p.id)}
-              className={`cursor-pointer rounded-xl border p-3 transition ${
-                persona === p.id
-                  ? "border-sky-400 bg-[#131a29]"
-                  : "border-[#1f2738] bg-[#10141f] hover:border-slate-700"
+  return (
+    <div className="space-y-4">
+      {/* Asymmetric Instrument Deck: Command Left (5 cols) | Hero DAG + Telemetry Right (7 cols) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Left: Command & Preset Deck */}
+        <section
+          aria-label="Prompt command console"
+          className="min-w-0 space-y-3 lg:col-span-5"
+        >
+          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <label
+                htmlFor="prompt-composer"
+                className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+              >
+                Prompt Input
+              </label>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                policy bias={policy.quality_bias.toFixed(2)} · Ctrl+Enter
+              </span>
+            </div>
+
+            <textarea
+              id="prompt-composer"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  runQuery(query);
+                }
+              }}
+              rows={presenterMode ? 4 : 3}
+              placeholder="Enter prompt or pick a sample below..."
+              className={`w-full resize-none rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-amber-400 focus:outline-none ${
+                presenterMode ? "text-base" : "text-sm"
               }`}
-            >
-              <div className="text-sm font-semibold text-slate-100">{p.name}</div>
-              <div className="mt-0.5 text-xs text-slate-400">{p.subtitle}</div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {PERSONA_PACKS[p.id].map((item) => (
+            />
+
+            {uploadNote && (
+              <div className="mt-2 rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 font-mono text-xs text-amber-300">
+                {uploadNote}
+              </div>
+            )}
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploading ? "Reading..." : "OCR"}</span>
+                  <input
+                    type="file"
+                    disabled={uploading}
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
+                  />
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
+                  <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploading ? "Reading..." : "STT"}</span>
+                  <input
+                    type="file"
+                    disabled={uploading}
+                    accept="audio/*"
+                    className="hidden"
+                    onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
+                  />
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={replayMode}
+                  onClick={() => setReplayMode((v) => !v)}
+                  className={`inline-flex items-center rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
+                    replayMode
+                      ? "border-amber-500/70 bg-amber-500/15 text-amber-300"
+                      : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                  title="Replay real recorded benchmark runs from /bench/results (offline demo mode)"
+                >
+                  {replayMode ? "REPLAY: ON" : "Replay Stored"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={loading || !query.trim()}
+                onClick={() => runQuery(query)}
+                className="inline-flex items-center gap-1.5 rounded bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-[#111214] hover:bg-amber-400 disabled:opacity-45"
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                {loading ? "Routing..." : "Route Request"}
+              </button>
+            </div>
+          </div>
+
+          {/* Workload Presets & 4-Tier Sweep (compact instrument selector) */}
+          {!presenterMode && (
+            <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1" role="tablist" aria-label="Workload profiles">
+                  {PERSONAS.map((p) => {
+                    const active = persona === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPersona(p.id)}
+                        className={`rounded border px-2 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRun4Demos}
+                  className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2 py-1 font-mono text-[11px] text-[var(--text-secondary)] hover:border-amber-500/60 hover:text-amber-300 disabled:opacity-45"
+                >
+                  <Play className="h-3 w-3" aria-hidden="true" />
+                  Run 4-Tier Sweep
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {PERSONA_PACKS[persona].map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPersona(p.id);
+                    disabled={loading}
+                    onClick={() => {
+                      setPersona(persona);
                       setQuery(item.query);
-                      runQuery(item.query, p.id);
+                      runQuery(item.query, persona);
                     }}
-                    className="rounded bg-slate-800/80 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-slate-700"
+                    className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-primary)] hover:border-amber-500/50 disabled:opacity-45"
                   >
-                    {item.label}
+                    <span className="font-mono text-[10px] text-amber-300">{item.tierHint}</span>
+                    <span>{item.label}</span>
                   </button>
                 ))}
               </div>
+
+              <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2">
+                <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Quick Benchmark Scenarios (Stored Test Prompts)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {FOUR_DEMO_QUERIES.map((dq) => (
+                    <button
+                      key={dq.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setQuery(dq.query);
+                        setPersona(dq.persona);
+                        runQuery(dq.query, dq.persona);
+                      }}
+                      className="rounded border border-[var(--border-hairline)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] hover:border-amber-500/50 hover:text-[var(--text-primary)] disabled:opacity-45"
+                    >
+                      {dq.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {/* Query Composer */}
-      <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-              runQuery(query);
-            }
-          }}
-          rows={presenterMode ? 3 : 2}
-          placeholder="Ask anything... (Ctrl+Enter to route)"
-          className={`w-full resize-none rounded-lg border border-slate-800 bg-[#090b10] p-3 text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none ${
-            presenterMode ? "text-lg" : "text-sm"
-          }`}
-        />
-        {uploadNote && (
-          <div className="mt-2 rounded bg-slate-800/70 px-3 py-1.5 font-mono text-xs text-sky-300">
-            {uploadNote}
-          </div>
-        )}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
-              <Upload className="h-3.5 w-3.5" />
-              {uploading ? "Extracting..." : "Image OCR"}
-              <input
-                type="file"
-                disabled={uploading}
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
-              />
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
-              <Mic className="h-3.5 w-3.5" />
-              {uploading ? "Transcribing..." : "Audio STT"}
-              <input
-                type="file"
-                disabled={uploading}
-                accept="audio/*"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => setReplayMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition ${
-                replayMode
-                  ? "border-amber-400 bg-amber-500/15 text-amber-300"
-                  : "border-slate-700 text-slate-300 hover:bg-slate-800"
-              }`}
-              title="Replay real stored runs from /bench/results (offline/zero-quota demo mode)"
+          {error && (
+            <div
+              role="alert"
+              className="rounded border border-orange-500/50 bg-orange-500/10 p-3 text-xs text-orange-200"
             >
-              {replayMode ? "Replay Mode: ON" : "Replay Stored Run"}
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={loading || !query.trim()}
-            onClick={() => runQuery(query)}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            {loading ? "Routing & Executing..." : "Route Request"}
-          </button>
-        </div>
-      </div>
+              {error}
+            </div>
+          )}
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
+          {/* Answer Panel */}
+          {response && (
+            <div
+              className={`rounded border p-3.5 ${
+                isAbstained
+                  ? "border-orange-500/50 bg-orange-500/10"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-panel)]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {isAbstained && (
+                    <AlertTriangle className="h-4 w-4 text-orange-400" aria-hidden="true" />
+                  )}
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {isAbstained ? "Safe Abstention" : `Output · ${response.model}`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Positive feedback"
+                    onClick={() => handleFeedback("up")}
+                    className={`rounded p-1 hover:bg-[var(--bg-hover)] ${
+                      feedbackSent === "up" ? "text-teal-300" : "text-[var(--text-muted)]"
+                    }`}
+                    title="Good route and output (updates bandit)"
+                  >
+                    <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Negative feedback"
+                    onClick={() => handleFeedback("down")}
+                    className={`rounded p-1 hover:bg-[var(--bg-hover)] ${
+                      feedbackSent === "down" ? "text-orange-400" : "text-[var(--text-muted)]"
+                    }`}
+                    title="Poor route or output (updates bandit)"
+                  >
+                    <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
 
-      {/* Complexity Signals + Live DAG + Confidence */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="space-y-3 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Live Execution Pathway DAG
-              </h2>
-              {response?.receipt.flags.includes("replayed") && (
-                <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
-                  REPLAYED
-                </span>
+              {operationalSummary && (
+                <div className="mt-1.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {operationalSummary}
+                </div>
+              )}
+
+              <div
+                className={`mt-2.5 max-h-72 overflow-y-auto whitespace-pre-wrap pr-1 leading-relaxed text-[var(--text-primary)] ${
+                  presenterMode ? "text-base" : "text-sm"
+                }`}
+              >
+                {renderAnswerText(response.answer)}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Hero Pathway DAG + Telemetry */}
+        <section
+          aria-label="Execution pathway graph and confidence telemetry"
+          className="min-w-0 space-y-3 lg:col-span-7"
+        >
+          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                  Execution Pathway DAG
+                </h1>
+                {latestPlan && (
+                  <span className="rounded-sm border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+                    {latestPlan.template_id}
+                  </span>
+                )}
+                {response?.receipt.flags.includes("replayed") && (
+                  <span className="rounded-sm border border-amber-500/60 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-300">
+                    Replayed
+                  </span>
+                )}
+              </div>
+
+              {signals && (
+                <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
+                  <span className="rounded-sm border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                    diff={signals.difficulty.toFixed(2)}
+                  </span>
+                  <span
+                    className={`rounded-sm border px-1.5 py-0.5 ${
+                      signals.risk === "high"
+                        ? "border-orange-500/50 bg-orange-500/15 text-orange-300"
+                        : signals.risk === "med"
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                        : "border-teal-500/40 bg-teal-500/10 text-teal-300"
+                    }`}
+                  >
+                    risk={signals.risk}
+                  </span>
+                  <span className="rounded-sm border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                    p_rag={signals.p_retrieval.toFixed(2)}
+                  </span>
+                  <span className="rounded-sm border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                    p_tool={signals.p_tool.toFixed(2)}
+                  </span>
+                </div>
               )}
             </div>
-            {signals && (
-              <div className="flex flex-wrap gap-2 font-mono text-[11px]">
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                  diff={signals.difficulty.toFixed(2)}
-                </span>
-                <span
-                  className={`rounded px-2 py-0.5 ${
-                    signals.risk === "high"
-                      ? "bg-rose-500/20 text-rose-300"
-                      : signals.risk === "med"
-                      ? "bg-amber-500/20 text-amber-300"
-                      : "bg-emerald-500/20 text-emerald-300"
-                  }`}
-                >
-                  risk={signals.risk}
-                </span>
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                  p_rag={signals.p_retrieval.toFixed(2)}
-                </span>
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                  p_tool={signals.p_tool.toFixed(2)}
-                </span>
-              </div>
-            )}
-          </div>
-          <DagFlow
-            nodes={latestNodes}
-            results={nodeResults}
-            activeNodeIds={activeNodes}
-            isReplayed={response?.receipt.flags.includes("replayed")}
-          />
-        </div>
 
-        <div className="space-y-4">
-          <ConfidenceGauge confidence={response?.receipt.confidence ?? null} />
-          {hasEscalation && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-              <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <div>
-                <div className="font-semibold">Automatic Escalation Triggered</div>
-                <div className="mt-0.5 text-amber-300/90">
-                  {response?.receipt.escalations[0]?.from_template} →{" "}
-                  {response?.receipt.escalations[0]?.to_template}
-                </div>
+            <DagFlow
+              nodes={latestNodes}
+              results={nodeResults}
+              activeNodeIds={activeNodes}
+              isReplayed={response?.receipt.flags.includes("replayed")}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <ConfidenceGauge confidence={response?.receipt.confidence ?? null} />
+
+            <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5">
+              <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
+                VoC Controller &amp; Event Log
               </div>
-            </div>
-          )}
-          {!presenterMode && liveEvents.length > 0 && (
-            <div className="max-h-32 overflow-y-auto rounded-xl border border-[#1f2738] bg-[#0b0e15] p-2.5 font-mono text-[11px] text-slate-400">
-              {liveEvents.map((ev, i) => (
-                <div key={i}>
-                  [{ev.event_type}] {ev.node_id ?? ""}
+              {hasEscalation ? (
+                <div className="mt-2 flex items-start gap-2 rounded border border-orange-500/40 bg-orange-500/10 p-2.5 text-xs text-orange-200">
+                  <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-orange-400" aria-hidden="true" />
+                  <div>
+                    <div className="font-medium">Escalated Pathway</div>
+                    <div className="mt-0.5 font-mono text-[11px]">
+                      {response?.receipt.escalations[0]?.from_template} -&gt;{" "}
+                      {response?.receipt.escalations[0]?.to_template}
+                    </div>
+                  </div>
                 </div>
-              ))}
+              ) : (
+                <div className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
+                  {response ? "No escalation triggered (terminal confidence sufficient)." : "Idle."}
+                </div>
+              )}
+
+              {!presenterMode && liveEvents.length > 0 && (
+                <div className="mt-2 max-h-24 overflow-y-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-2 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  {liveEvents.map((ev, i) => (
+                    <div key={i}>
+                      [{ev.event_type}] {ev.node_id ?? ""}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        </section>
       </div>
 
-      {/* Answer Panel */}
-      {response && (
-        <div
-          className={`rounded-xl border p-5 ${
-            isAbstained
-              ? "border-rose-500/40 bg-rose-500/10"
-              : "border-[#1f2738] bg-[#10141f]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {isAbstained && <AlertTriangle className="h-4 w-4 text-rose-400" />}
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                {isAbstained ? "Safe Abstention" : `Answer (${response.model})`}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleFeedback("up")}
-                className={`rounded p-1.5 hover:bg-slate-800 ${
-                  feedbackSent === "up" ? "text-emerald-400" : "text-slate-400"
-                }`}
-                title="Good route & answer (updates bandit)"
-              >
-                <ThumbsUp className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleFeedback("down")}
-                className={`rounded p-1.5 hover:bg-slate-800 ${
-                  feedbackSent === "down" ? "text-rose-400" : "text-slate-400"
-                }`}
-                title="Poor route / answer (updates bandit)"
-              >
-                <ThumbsDown className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          <div
-            className={`mt-3 whitespace-pre-wrap leading-relaxed text-slate-100 ${
-              presenterMode ? "text-lg" : "text-sm"
-            }`}
-          >
-            {response.answer}
-          </div>
-        </div>
-      )}
-
-      {/* Route Receipt */}
+      {/* Full-Width Route Receipt */}
       <ReceiptDrawer receipt={response?.receipt ?? null} />
     </div>
   );

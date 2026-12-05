@@ -3,6 +3,7 @@ import ReactFlow, {
   Background,
   Controls,
   MarkerType,
+  Position,
   type Edge,
   type Node,
 } from "reactflow";
@@ -17,13 +18,13 @@ interface DagFlowProps {
 }
 
 const STATUS_BORDER: Record<NodeStatus | "idle", string> = {
-  idle: "#334155",
-  pending: "#475569",
-  running: "#38bdf8",
-  success: "#10b981",
-  error: "#ef4444",
-  timeout: "#ef4444",
-  skipped: "#64748b",
+  idle: "#373b44",
+  pending: "#525763",
+  running: "#f59e0b",
+  success: "#14b8a6",
+  error: "#f97316",
+  timeout: "#f97316",
+  skipped: "#525763",
 };
 
 export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowProps) {
@@ -33,7 +34,6 @@ export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowPr
       resultMap.set(r.id, r);
     }
 
-    // Simple topological depth calculation for horizontal layout
     const depthMap = new Map<string, number>();
     const calcDepth = (id: string, visited = new Set<string>()): number => {
       if (depthMap.has(id)) return depthMap.get(id)!;
@@ -70,43 +70,45 @@ export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowPr
 
         builtNodes.push({
           id: n.id,
-          position: { x: 40 + depth * 230, y: 40 + idx * 105 },
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          position: { x: 32 + depth * 220, y: 36 + idx * 102 },
           data: {
             label: (
               <div className="text-left">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold uppercase tracking-wide text-sky-300">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-amber-300">
                     {n.type}
                   </span>
                   {n.tier && (
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+                    <span className="rounded border border-[#272a30] bg-[#0c0d0f] px-1.5 py-0.5 font-mono text-[10px] text-[#f0ede6]">
                       {n.tier}
                     </span>
                   )}
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-slate-300">{n.id}</div>
+                <div className="mt-1 font-mono text-[11px] text-[#aba8a0]">{n.id}</div>
                 {res && (
-                  <div className="mt-1.5 flex items-center gap-2 font-mono text-[10px]">
-                    <span className="text-amber-400">{res.latency_ms.toFixed(0)}ms</span>
-                    <span className="text-emerald-400">${res.shadow_cost.toFixed(5)}</span>
+                  <div className="mt-1.5 flex items-center gap-3 font-mono text-[10px] tabular-nums">
+                    <span className="text-amber-300">{res.latency_ms.toFixed(0)}ms</span>
+                    <span className="text-teal-300">${res.shadow_cost.toFixed(5)}</span>
                   </div>
                 )}
                 {isActive && (
-                  <div className="mt-1 font-mono text-[10px] text-sky-400 animate-pulse">
-                    executing...
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-amber-400">
+                    active
                   </div>
                 )}
               </div>
             ),
           },
           style: {
-            background: "#10141f",
-            color: "#f1f5f9",
-            border: `2px solid ${borderColor}`,
-            borderRadius: "10px",
-            padding: "8px 12px",
-            width: 185,
-            boxShadow: isActive ? "0 0 18px rgba(56,189,248,0.35)" : "none",
+            background: "#17191c",
+            color: "#f0ede6",
+            border: `1.5px solid ${borderColor}`,
+            borderRadius: "4px",
+            padding: "8px 10px",
+            width: 184,
+            boxShadow: "none",
           },
         });
       });
@@ -115,13 +117,21 @@ export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowPr
     const builtEdges: Edge[] = [];
     for (const n of nodes) {
       for (const dep of n.depends_on) {
+        const edgeActive = activeNodeIds.includes(n.id);
         builtEdges.push({
           id: `${dep}->${n.id}`,
           source: dep,
           target: n.id,
-          animated: activeNodeIds.includes(n.id),
-          style: { stroke: "#38bdf8", strokeWidth: 1.8 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: "#38bdf8" },
+          type: "smoothstep",
+          animated: edgeActive,
+          style: {
+            stroke: edgeActive ? "#f59e0b" : "#525763",
+            strokeWidth: edgeActive ? 2 : 1.5,
+          },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: edgeActive ? "#f59e0b" : "#525763",
+          },
         });
       }
     }
@@ -131,19 +141,19 @@ export function DagFlow({ nodes, results, activeNodeIds, isReplayed }: DagFlowPr
 
   if (nodes.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#0d111a] px-6 text-center text-sm text-slate-400">
+      <div className="flex h-72 items-center justify-center rounded border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] px-6 text-center text-xs text-[var(--text-secondary)]">
         {isReplayed
-          ? "Replayed from stored benchmark run (no live node execution). Inspect the Route Receipt below for recorded cost, latency, and source commit."
-          : "Submit a query or click a Demo Query above to watch the execution DAG build live."}
+          ? "Replayed from stored benchmark run without node graph metadata. Inspect the Route Receipt below for cost, latency, and source commit."
+          : "Select a preset or submit a prompt to trace the execution DAG pathway."}
       </div>
     );
   }
 
   return (
-    <div className="h-64 w-full overflow-hidden rounded-xl border border-[#1f2738] bg-[#0b0e15]">
+    <div className="h-72 w-full overflow-hidden rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)]">
       <ReactFlow nodes={rfNodes} edges={rfEdges} fitView proOptions={{ hideAttribution: true }}>
-        <Background color="#1e293b" gap={18} />
-        <Controls className="!bg-[#10141f] !border-[#1f2738]" />
+        <Background color="#272a30" gap={20} size={1} />
+        <Controls />
       </ReactFlow>
     </div>
   );

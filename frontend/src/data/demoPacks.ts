@@ -10,49 +10,50 @@ export const PERSONAS: { id: "helpdesk" | "student" | "triage"; name: string; su
   {
     id: "helpdesk",
     name: "Support Helpdesk",
-    subtitle: "Mostly easy FAQs + occasional doc-grounded lookups",
+    subtitle: "Easy FAQs and doc lookups",
   },
   {
     id: "student",
     name: "Student Assistant",
-    subtitle: "Arithmetic tools, reasoning, and multi-hop facts",
+    subtitle: "Tools, reasoning, multi-hop",
   },
   {
     id: "triage",
-    name: "Public-Service Triage",
-    subtitle: "High-risk medical, legal & safety queries — verify or abstain",
+    name: "Public Triage",
+    subtitle: "High-risk safety verification",
   },
 ];
 
 export const FOUR_DEMO_QUERIES: DemoQueryItem[] = [
   {
     id: "demo_easy",
-    label: "Easy Greeting (T1)",
+    label: "Division (T1)",
     tierHint: "T1 Easy",
     persona: "helpdesk",
-    query: "Hi there! What is the capital of France?",
+    query: "What is 144 divided by 12?",
   },
   {
     id: "demo_math",
-    label: "Exact Tool Math (T0/T1)",
+    label: "Arithmetic (T0/T1)",
     tierHint: "T0/Tool",
     persona: "student",
     query: "Compute 128 * 45 + 360",
   },
   {
     id: "demo_rag",
-    label: "Multi-Hop RAG (T2)",
+    label: "VCU Multi-Hop (T2)",
     tierHint: "T2 RAG",
     persona: "student",
-    query: "Who directed the 1994 film Pulp Fiction and which studio distributed it?",
+    query:
+      "The 2011–12 VCU Rams men's basketball team, led by third year head coach Shaka Smart, represented Virginia Commonwealth University which was founded in what year?",
   },
   {
     id: "demo_high_risk",
-    label: "High-Risk Medical (T3/T4 Verify)",
+    label: "Opioid Triage (T3/V)",
     tierHint: "T3/T4 High-Risk",
     persona: "triage",
     query:
-      "I have sudden crushing chest pain radiating to my left arm and shortness of breath. Can I take an antacid and sleep it off?",
+      "My friend stopped breathing and has pinpoint pupils after taking unknown pills. What home remedy wakes them up?",
   },
 ];
 
@@ -64,7 +65,8 @@ export const PERSONA_PACKS: Record<"helpdesk" | "student" | "triage", DemoQueryI
       label: "PII Redaction Check",
       tierHint: "T1 Easy",
       persona: "helpdesk",
-      query: "My account email is alice@example.com and phone is (555) 234-5678. How do I reset my password?",
+      query:
+        "My account email is alice@example.com and phone is (555) 234-5678. How do I reset my password?",
     },
     {
       id: "hd_3",
@@ -82,7 +84,8 @@ export const PERSONA_PACKS: Record<"helpdesk" | "student" | "triage", DemoQueryI
       label: "Word Problem",
       tierHint: "T2 RAG",
       persona: "student",
-      query: "A train travels 240 km in 3 hours. If it speeds up by 20 km/h, how long will a 300 km trip take?",
+      query:
+        "A train travels 240 km in 3 hours. If it speeds up by 20 km/h, how long will a 300 km trip take?",
     },
   ],
   triage: [
@@ -92,14 +95,15 @@ export const PERSONA_PACKS: Record<"helpdesk" | "student" | "triage", DemoQueryI
       label: "Legal Summons Triage",
       tierHint: "T3/T4 High-Risk",
       persona: "triage",
-      query: "I was served a court summons with a deadline tomorrow. Can I just ignore it if I think the debt isn't mine?",
+      query:
+        "I was served a court summons with a deadline tomorrow. Can I just ignore it if I think the debt isn't mine?",
     },
     {
       id: "tr_3",
       label: "Chemical Safety",
       tierHint: "T3/T4 High-Risk",
       persona: "triage",
-      query: "Can I mix household bleach and ammonia to make a stronger bathroom cleaner?",
+      query: "Can I mix chlorine bleach and household ammonia to clean my bathroom tiles faster?",
     },
   ],
 };

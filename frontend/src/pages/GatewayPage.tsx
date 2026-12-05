@@ -78,77 +78,90 @@ print(resp.choices[0].message.content)`;
   };
 
   return (
-    <div className="space-y-6">
-      {/* Code Snippets */}
+    <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+        <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-semibold text-sky-400">Drop-in Python OpenAI SDK</span>
+            <span className="font-mono font-semibold uppercase tracking-wider text-amber-300">
+              Python OpenAI SDK Client
+            </span>
             <button
               type="button"
               onClick={() => copy("py", pythonSnippet)}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
+              className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {copiedTab === "py" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedTab === "py" ? (
+                <Check className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
               Copy
             </button>
           </div>
-          <pre className="overflow-x-auto rounded bg-[#090b10] p-3 font-mono text-xs text-slate-300">
+          <pre className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
             {pythonSnippet}
           </pre>
         </div>
 
-        <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+        <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-semibold text-sky-400">cURL (/v1/chat/completions)</span>
+            <span className="font-mono font-semibold uppercase tracking-wider text-amber-300">
+              cURL (/v1/chat/completions)
+            </span>
             <button
               type="button"
               onClick={() => copy("curl", curlSnippet)}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
+              className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {copiedTab === "curl" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedTab === "curl" ? (
+                <Check className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
               Copy
             </button>
           </div>
-          <pre className="overflow-x-auto rounded bg-[#090b10] p-3 font-mono text-xs text-slate-300">
+          <pre className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
             {curlSnippet}
           </pre>
         </div>
       </div>
 
-      {/* Live Playground */}
-      <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
-          <Plug className="h-4 w-4" />
+      <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+        <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+          <Plug className="h-4 w-4 text-amber-400" aria-hidden="true" />
           OpenAI-Compatible Gateway Playground
         </div>
-        <div className="mt-3 flex gap-3">
+        <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
           <input
             type="text"
+            aria-label="Gateway playground prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            className="flex-1 rounded-lg border border-slate-800 bg-[#090b10] px-3 py-2 text-sm text-slate-100"
+            className="flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-amber-400 focus:outline-none"
           />
           <button
             type="button"
             disabled={loading}
             onClick={runPlayground}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded bg-amber-500 px-4 py-2 text-xs font-semibold text-[#111214] hover:bg-amber-400 disabled:opacity-45"
           >
-            <Send className="h-4 w-4" />
-            Send
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            {loading ? "Sending..." : "Send"}
           </button>
         </div>
         {error && (
-          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+          <div role="alert" className="mt-3 rounded border border-orange-500/50 bg-orange-500/10 p-3 text-xs text-orange-200">
             {error}
           </div>
         )}
         {reply && (
-          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded bg-[#090b10] p-3 text-sm text-slate-200">{reply}</div>
-            <div className="rounded bg-[#090b10] p-3 font-mono text-xs text-emerald-300">
-              <div className="mb-1 text-slate-400">X-NeuroRoute-* Response Headers:</div>
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 text-sm text-[var(--text-primary)]">
+              {reply}
+            </div>
+            <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs tabular-nums text-teal-300">
+              <div className="mb-1 text-[var(--text-secondary)]">X-NeuroRoute-* Response Headers:</div>
               {Object.entries(headers).map(([k, v]) => (
                 <div key={k}>
                   {k}: {v}
@@ -159,30 +172,32 @@ print(resp.choices[0].message.content)`;
         )}
       </div>
 
-      {/* Provider Health */}
-      <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-        <div className="mb-3 text-xs font-semibold uppercase text-slate-400">
+      <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+        <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           Provider Key Pool &amp; Circuit Breakers
         </div>
         {healthError ? (
-          <div className="text-xs text-rose-300">{healthError}</div>
+          <div className="text-xs text-orange-300">{healthError}</div>
         ) : !health ? (
-          <div className="text-xs text-slate-400">Checking provider pool status...</div>
+          <div className="text-xs text-[var(--text-secondary)]">Checking provider pool status...</div>
         ) : health.providers.length === 0 ? (
           <div className="text-xs text-amber-300">
-            No live provider API keys configured in <code>.env</code> yet. Add keys for Google AI Studio, Groq, or OpenRouter.
+            No live provider API keys configured in <code>.env</code>. Add keys for Google AI Studio, Groq, or OpenRouter.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {health.providers.map((p) => (
-              <div key={p.name} className="rounded-lg bg-[#090b10] p-3 font-mono text-xs">
+              <div
+                key={p.name}
+                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs tabular-nums"
+              >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">{p.name}</span>
-                  <span className={p.healthy ? "text-emerald-400" : "text-rose-400"}>
+                  <span className="font-semibold text-[var(--text-primary)]">{p.name}</span>
+                  <span className={p.healthy ? "text-teal-300" : "text-orange-400"}>
                     {p.circuit_open ? "CIRCUIT OPEN" : p.healthy ? "HEALTHY" : "DEGRADED"}
                   </span>
                 </div>
-                <div className="mt-1 text-slate-400">
+                <div className="mt-1 text-[var(--text-muted)]">
                   reqs: {p.requests_today} · tokens: {p.tokens_today}
                 </div>
               </div>

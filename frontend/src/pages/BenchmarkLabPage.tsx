@@ -14,7 +14,6 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-  ZAxis,
 } from "recharts";
 import {
   fetchBenchRunAnalysis,
@@ -25,12 +24,30 @@ import {
 } from "../lib/api";
 import type { BenchmarkRunSummary } from "../types/generated";
 
+const SYSTEM_COLORS: Record<string, string> = {
+  B6: "#f59e0b", // Amber: NeuroRoute + Bandit active path
+  B5: "#14b8a6", // Teal: NeuroRoute savings
+  B3: "#f97316", // Red-Orange: Fixed high-compute baseline
+  B1: "#f0ede6", // Off-white: Always-Small
+  B2: "#94a3b8", // Steel: Always-Large
+  B4: "#6b7280", // Neutral gray: Static Rules
+};
+
+function shortRunLabel(systemId: string, split: string): string {
+  const base = systemId
+    .replace("ablation_no_retrieval_gating", "abl:rag")
+    .replace("ablation_no_escalation", "abl:esc")
+    .replace("ablation_no_cache", "abl:cache")
+    .replace("ablation_", "abl:");
+  return split !== "test" ? `${base} (${split})` : base;
+}
+
 export function BenchmarkLabPage() {
   const [runs, setRuns] = useState<BenchmarkRunSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [runningLive, setRunningLive] = useState(false);
   const [selectedSystem, setSelectedSystem] = useState("B1");
-  const [showAblations, setShowAblations] = useState(true);
+  const [showAblations, setShowAblations] = useState(false);
   const [analysis, setAnalysis] = useState<BenchRunAnalysis | null>(null);
   const [selectedAnalysisFile, setSelectedAnalysisFile] = useState<string>("");
   const [detailModal, setDetailModal] = useState<string | null>(null);
@@ -97,23 +114,22 @@ export function BenchmarkLabPage() {
     (r) => showAblations || !r.system_id.startsWith("ablation_")
   );
 
-  const SYSTEM_COLORS: Record<string, string> = {
-    B6: "#10b981",
-    B5: "#38bdf8",
-    B3: "#fb7185",
-    B1: "#fbbf24",
-    B2: "#a78bfa",
-    B4: "#94a3b8",
-  };
+  const chartData = visibleRuns
+    .filter((r) => Number.isFinite(r.summary.accuracy) && Number.isFinite(r.summary.shadow_cost_per_1k))
+    .map((r) => ({
+      name: `${r.system_id} (${r.split})`,
+      system: shortRunLabel(r.system_id, r.split),
+      accuracyPct: Number(((r.summary.accuracy ?? 0) * 100).toFixed(1)),
+      costPer1k: Number((r.summary.shadow_cost_per_1k ?? 0).toFixed(4)),
+      p50Ms: Number((r.summary.p50_latency_ms ?? 0).toFixed(0)),
+      fill: SYSTEM_COLORS[r.system_id] ?? "#8a877f",
+    }));
 
-  const chartData = visibleRuns.map((r) => ({
-    name: `${r.system_id} (${r.split})`,
-    system: r.system_id,
-    accuracyPct: Number(((r.summary.accuracy ?? 0) * 100).toFixed(1)),
-    costPer1k: Number((r.summary.shadow_cost_per_1k ?? 0).toFixed(4)),
-    p50Ms: Number((r.summary.p50_latency_ms ?? 0).toFixed(0)),
-    fill: SYSTEM_COLORS[r.system_id] ?? "#64748b",
-  }));
+  const finiteAccs = chartData.map((d) => d.accuracyPct).filter(Number.isFinite);
+  const yMin =
+    finiteAccs.length > 0
+      ? Math.max(0, Math.floor((Math.min(...finiteAccs) - 8) / 10) * 10)
+      : 0;
 
   const b6Test = visibleRuns.find((r) => r.system_id === "B6" && r.split === "test");
   const b3Test = visibleRuns.find((r) => r.system_id === "B3" && r.split === "test");
@@ -124,45 +140,50 @@ export function BenchmarkLabPage() {
     b6Test.summary.count === b3Test.summary.count;
   const costReductionPct =
     headlineAvailable && (b3Test.summary.shadow_cost_per_1k ?? 0) > 0
-      ? (((b3Test.summary.shadow_cost_per_1k - b6Test.summary.shadow_cost_per_1k) /
-          b3Test.summary.shadow_cost_per_1k) *
-          100).toFixed(1)
+      ? (
+          ((b3Test.summary.shadow_cost_per_1k - b6Test.summary.shadow_cost_per_1k) /
+            b3Test.summary.shadow_cost_per_1k) *
+          100
+        ).toFixed(1)
       : null;
   const latReductionPct =
     headlineAvailable && (b3Test.summary.p50_latency_ms ?? 0) > 0
-      ? (((b3Test.summary.p50_latency_ms - b6Test.summary.p50_latency_ms) /
-          b3Test.summary.p50_latency_ms) *
-          100).toFixed(1)
+      ? (
+          ((b3Test.summary.p50_latency_ms - b6Test.summary.p50_latency_ms) /
+            b3Test.summary.p50_latency_ms) *
+          100
+        ).toFixed(1)
       : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5">
         <div>
-          <div className="flex items-center gap-2 text-sm font-semibold text-sky-400">
-            <FlaskConical className="h-4 w-4" />
-            Benchmark Lab (Stored Runs in /bench/results)
+          <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+            <FlaskConical className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            Benchmark Lab · Stored Runs (/bench/results)
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Every metric displayed here comes strictly from stored JSON run files with git commit & timestamp.
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            All figures come directly from stored JSON run files tagged with git commit and timestamp.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)]">
             <input
               type="checkbox"
               checked={showAblations}
               onChange={(e) => setShowAblations(e.target.checked)}
-              className="rounded border-slate-700 bg-slate-900"
+              className="rounded border-[var(--border-strong)] bg-[var(--bg-inset)] accent-amber-500"
             />
-            Show Ablations
+            Show Ablations (N=20)
           </label>
 
           <select
+            aria-label="Select system for live sample"
             value={selectedSystem}
             onChange={(e) => setSelectedSystem(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-[#090b10] px-2.5 py-1.5 text-xs text-slate-200"
+            className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
           >
             <option value="B1">B1 Always-Small</option>
             <option value="B3">B3 Fixed Pipeline</option>
@@ -174,92 +195,97 @@ export function BenchmarkLabPage() {
             type="button"
             disabled={runningLive}
             onClick={handleRunSample}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#111214] hover:bg-amber-400 disabled:opacity-45"
           >
-            <Play className="h-3.5 w-3.5" />
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
             {runningLive ? "Running 5 queries..." : "Run Small Live Sample"}
           </button>
 
           <button
             type="button"
+            aria-label="Refresh stored runs"
             onClick={loadRuns}
-            className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800"
+            className="rounded border border-[var(--border-hairline)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             title="Refresh stored runs"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
+        <div role="alert" className="rounded border border-orange-500/50 bg-orange-500/10 p-3 text-xs text-orange-200">
           {error}
         </div>
       )}
 
       {visibleRuns.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-[#0d111a] p-8 text-center text-sm text-slate-400">
-          No stored benchmark runs found in <code className="text-sky-300">/bench/results/</code> yet.
-          Add free provider keys to <code className="text-sky-300">.env</code> and click{" "}
-          <strong>Run Small Live Sample</strong> or run <code className="text-sky-300">make bench</code>.
+        <div className="rounded border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] p-8 text-center text-sm text-[var(--text-secondary)]">
+          No stored benchmark runs found in <code className="text-amber-300">/bench/results/</code>.
         </div>
       ) : (
         <>
           {headlineAvailable && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-              <span className="font-semibold text-emerald-300">
-                Headline (N={b6Test.summary.count} matched test queries, commit{" "}
+            <div className="rounded border border-teal-500/40 bg-teal-500/10 px-4 py-2.5 text-xs tabular-nums text-[var(--text-primary)]">
+              <span className="font-mono font-semibold text-teal-300">
+                HEADLINE (N={b6Test.summary.count} matched test queries, commit{" "}
                 {b6Test.git_commit ?? "-"}):
               </span>{" "}
               B6 achieves {((b6Test.summary.accuracy ?? 0) * 100).toFixed(2)}% accuracy vs B3{" "}
               {((b3Test.summary.accuracy ?? 0) * 100).toFixed(2)}%
               {costReductionPct ? ` at ${costReductionPct}% lower shadow cost at public list prices` : ""}
               {latReductionPct ? ` and ${latReductionPct}% lower median latency` : ""}.{" "}
-              <span className="text-slate-300">
-                (Bootstrap 95% CIs overlap at N={b6Test.summary.count}; dollar amounts reflect shadow list prices, not free-tier spend.)
+              <span className="text-[var(--text-secondary)]">
+                (95% bootstrap CIs overlap at N={b6Test.summary.count}; dollar figures are list-price shadow estimates.)
               </span>
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Pareto Frontier */}
-            <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
+            <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold uppercase text-slate-400">
-                  Pareto Frontier: Shadow Cost $/1k (list prices) vs Accuracy %
+                <span className="font-mono font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Pareto Frontier: Shadow $/1k (list) vs Accuracy %
                 </span>
-                <span className="text-[11px] text-emerald-400">
+                <span className="font-mono text-[11px] text-teal-300">
                   Top-left = Better (Higher Acc, Lower Cost)
                 </span>
               </div>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 18, right: 28, bottom: 10, left: 0 }}>
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                  <ScatterChart margin={{ top: 18, right: 32, bottom: 10, left: 0 }}>
+                    <CartesianGrid stroke="#272a30" strokeDasharray="3 3" />
                     <XAxis
                       type="number"
                       dataKey="costPer1k"
                       name="Shadow $/1k (list prices)"
-                      stroke="#94a3b8"
+                      padding={{ left: 26, right: 36 }}
+                      stroke="#8a877f"
                       fontSize={11}
                     />
                     <YAxis
                       type="number"
                       dataKey="accuracyPct"
                       name="Accuracy %"
-                      domain={[(dataMin: number) => Math.max(0, Math.floor((dataMin - 10) / 10) * 10), 100]}
-                      stroke="#94a3b8"
+                      domain={[yMin, 104]}
+                      padding={{ top: 8, bottom: 8 }}
+                      stroke="#8a877f"
                       fontSize={11}
                     />
-                    <ZAxis dataKey="name" name="System" />
                     <Tooltip
-                      contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                      contentStyle={{
+                        backgroundColor: "#0c0d0f",
+                        borderColor: "#373b44",
+                        color: "#f0ede6",
+                        fontSize: 12,
+                      }}
                     />
-                    <Scatter data={chartData}>
+                    <Scatter data={chartData} isAnimationActive={false}>
                       {chartData.map((entry) => (
                         <Cell key={entry.name} fill={entry.fill} />
                       ))}
-                      <LabelList dataKey="system" position="top" fill="#e2e8f0" fontSize={10} />
+                      <LabelList dataKey="system" position="top" offset={8} fill="#f0ede6" fontSize={10} />
                     </Scatter>
                   </ScatterChart>
                 </ResponsiveContainer>
@@ -267,20 +293,34 @@ export function BenchmarkLabPage() {
             </div>
 
             {/* Median Latency */}
-            <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-              <div className="mb-3 text-xs font-semibold uppercase text-slate-400">
-                Median p50 Latency (ms) by Run
+            <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+              <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Median p50 Latency (ms) by Stored Run
               </div>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                    <XAxis dataKey="system" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                  <BarChart data={chartData} margin={{ top: 10, right: 12, bottom: 10, left: 0 }}>
+                    <CartesianGrid stroke="#272a30" strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="system"
+                      interval={0}
+                      stroke="#8a877f"
+                      fontSize={10}
                     />
-                    <Bar dataKey="p50Ms" name="p50 Latency (ms)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                    <YAxis stroke="#8a877f" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0c0d0f",
+                        borderColor: "#373b44",
+                        color: "#f0ede6",
+                        fontSize: 12,
+                      }}
+                    />
+                    <Bar dataKey="p50Ms" name="p50 Latency (ms)" radius={[2, 2, 0, 0]} isAnimationActive={false}>
+                      {chartData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -288,50 +328,50 @@ export function BenchmarkLabPage() {
           </div>
 
           {/* Results Table */}
-          <div className="overflow-x-auto rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-slate-800 text-slate-400">
+          <div className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+            <table className="w-full text-left font-mono text-xs tabular-nums">
+              <thead className="border-b border-[var(--border-hairline)] text-[var(--text-secondary)]">
                 <tr>
-                  <th className="py-2 pr-4">System</th>
-                  <th className="py-2 pr-4">Split</th>
-                  <th className="py-2 pr-4">Commit</th>
-                  <th className="py-2 pr-4">N</th>
-                  <th className="py-2 pr-4">Accuracy</th>
-                  <th className="py-2 pr-4">Shadow $/1k (list prices)</th>
-                  <th className="py-2 pr-4">p50 ms</th>
-                  <th className="py-2 pr-4">ECE</th>
-                  <th className="py-2">Raw File</th>
+                  <th className="py-2 pr-4 font-medium">System</th>
+                  <th className="py-2 pr-4 font-medium">Split</th>
+                  <th className="py-2 pr-4 font-medium">Commit</th>
+                  <th className="py-2 pr-4 font-medium">N</th>
+                  <th className="py-2 pr-4 font-medium">Accuracy</th>
+                  <th className="py-2 pr-4 font-medium">Shadow $/1k (list)</th>
+                  <th className="py-2 pr-4 font-medium">p50 ms</th>
+                  <th className="py-2 pr-4 font-medium">ECE</th>
+                  <th className="py-2 font-medium">Raw File</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {visibleRuns.map((r) => (
                   <tr key={r.file}>
-                    <td className="py-2 pr-4 font-semibold text-sky-300">{r.system_id}</td>
-                    <td className="py-2 pr-4 text-slate-300">{r.split}</td>
-                    <td className="py-2 pr-4 text-slate-400">{r.git_commit ?? "-"}</td>
+                    <td className="py-2 pr-4 font-semibold text-amber-300">{r.system_id}</td>
+                    <td className="py-2 pr-4 text-[var(--text-secondary)]">{r.split}</td>
+                    <td className="py-2 pr-4 text-[var(--text-muted)]">{r.git_commit ?? "-"}</td>
                     <td className="py-2 pr-4">{r.summary.count ?? 0}</td>
-                    <td className="py-2 pr-4 text-emerald-400">
+                    <td className="py-2 pr-4 text-teal-300">
                       {((r.summary.accuracy ?? 0) * 100).toFixed(1)}%
                     </td>
-                    <td className="py-2 pr-4 text-emerald-300">
+                    <td className="py-2 pr-4 text-teal-300">
                       ${(r.summary.shadow_cost_per_1k ?? 0).toFixed(4)}
                     </td>
                     <td className="py-2 pr-4 text-amber-300">
                       {(r.summary.p50_latency_ms ?? 0).toFixed(0)}
                     </td>
-                    <td className="py-2 pr-4 text-slate-300">
+                    <td className="py-2 pr-4 text-[var(--text-secondary)]">
                       {r.summary.ece !== undefined && r.summary.ece !== null
                         ? r.summary.ece.toFixed(3)
                         : "-"}
                     </td>
-                    <td className="py-2 flex items-center gap-2">
+                    <td className="flex items-center gap-2 py-2">
                       <button
                         type="button"
                         onClick={() => loadAnalysis(r.file)}
-                        className={`rounded px-1.5 py-0.5 text-[11px] ${
+                        className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${
                           selectedAnalysisFile === r.file
-                            ? "bg-sky-500/20 text-sky-300"
-                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                            ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         }`}
                       >
                         Analyze
@@ -339,7 +379,7 @@ export function BenchmarkLabPage() {
                       <button
                         type="button"
                         onClick={() => inspectFile(r.file)}
-                        className="text-sky-400 underline hover:text-sky-300"
+                        className="text-amber-300 underline hover:text-amber-200"
                       >
                         {r.file}
                       </button>
@@ -353,39 +393,50 @@ export function BenchmarkLabPage() {
           {/* Per-Category Breakdown & Calibration Reliability Diagram */}
           {analysis && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-                <div className="mb-3 flex items-center justify-between text-xs">
-                  <span className="font-semibold uppercase text-slate-400">
+              <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                     Per-Category Accuracy ({analysis.system_id})
                   </span>
-                  <span className="font-mono text-slate-400">{analysis.file}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">{analysis.file}</span>
                 </div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={analysis.categories}>
-                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                      <XAxis dataKey="category" stroke="#94a3b8" fontSize={11} />
-                      <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} />
+                      <CartesianGrid stroke="#272a30" strokeDasharray="3 3" />
+                      <XAxis dataKey="category" stroke="#8a877f" fontSize={10} />
+                      <YAxis domain={[0, 100]} stroke="#8a877f" fontSize={11} />
                       <Tooltip
-                        contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                        contentStyle={{
+                          backgroundColor: "#0c0d0f",
+                          borderColor: "#373b44",
+                          color: "#f0ede6",
+                          fontSize: 12,
+                        }}
                       />
-                      <Bar dataKey="accuracy_pct" name="Accuracy %" fill="#10b981" radius={[4, 4, 0, 0]} />
+                      <Bar
+                        dataKey="accuracy_pct"
+                        name="Accuracy %"
+                        fill="#14b8a6"
+                        radius={[2, 2, 0, 0]}
+                        isAnimationActive={false}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-                <div className="mb-3 flex items-center justify-between text-xs">
-                  <span className="font-semibold uppercase text-slate-400">
+              <div className="min-w-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                     Calibration Reliability Diagram
                   </span>
-                  <span className="font-mono text-sky-300">
-                    {analysis.ece !== null ? `ECE = ${analysis.ece.toFixed(4)}` : "No confidence field"}
+                  <span className="font-mono tabular-nums text-amber-300">
+                    {analysis.ece !== null ? `ECE = ${analysis.ece.toFixed(4)}` : "No confidence score"}
                   </span>
                 </div>
                 {analysis.reliability_bins.length === 0 ? (
-                  <div className="flex h-56 items-center justify-center text-xs text-slate-500">
+                  <div className="flex h-56 items-center justify-center text-xs text-[var(--text-muted)]">
                     Select a run with confidence scores (B3–B6 or ablations) to inspect calibration.
                   </div>
                 ) : (
@@ -401,15 +452,42 @@ export function BenchmarkLabPage() {
                             ideal: Number((b.bin_mid * 100).toFixed(1)),
                           }))}
                       >
-                        <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                        <XAxis dataKey="bin" stroke="#94a3b8" fontSize={11} />
-                        <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} />
+                        <CartesianGrid stroke="#272a30" strokeDasharray="3 3" />
+                        <XAxis dataKey="bin" stroke="#8a877f" fontSize={11} />
+                        <YAxis domain={[0, 100]} stroke="#8a877f" fontSize={11} />
                         <Tooltip
-                          contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
+                          contentStyle={{
+                            backgroundColor: "#0c0d0f",
+                            borderColor: "#373b44",
+                            color: "#f0ede6",
+                            fontSize: 12,
+                          }}
                         />
-                        <Line type="monotone" dataKey="ideal" name="Ideal y=x" stroke="#475569" strokeDasharray="4 4" dot={false} />
-                        <Line type="monotone" dataKey="confidence" name="Predicted Conf %" stroke="#38bdf8" strokeWidth={2} />
-                        <Line type="monotone" dataKey="accuracy" name="Observed Acc %" stroke="#10b981" strokeWidth={2} />
+                        <Line
+                          type="monotone"
+                          dataKey="ideal"
+                          name="Ideal y=x"
+                          stroke="#525763"
+                          strokeDasharray="4 4"
+                          dot={false}
+                          isAnimationActive={false}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="confidence"
+                          name="Predicted Conf %"
+                          stroke="#f59e0b"
+                          strokeWidth={2}
+                          isAnimationActive={false}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="accuracy"
+                          name="Observed Acc %"
+                          stroke="#14b8a6"
+                          strokeWidth={2}
+                          isAnimationActive={false}
+                        />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -421,18 +499,18 @@ export function BenchmarkLabPage() {
       )}
 
       {detailModal && (
-        <div className="rounded-xl border border-slate-700 bg-[#0b0e15] p-4">
-          <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded border border-[var(--border-strong)] bg-[var(--bg-inset)] p-4">
+          <div className="mb-2 flex items-center justify-between font-mono text-xs text-[var(--text-secondary)]">
             <span>Raw Benchmark Run JSON Preview</span>
             <button
               type="button"
               onClick={() => setDetailModal(null)}
-              className="text-sky-400 hover:underline"
+              className="text-amber-300 hover:underline"
             >
               Close
             </button>
           </div>
-          <pre className="max-h-72 overflow-auto font-mono text-[11px] text-slate-300">
+          <pre className="max-h-72 overflow-auto font-mono text-[11px] text-[var(--text-primary)]">
             {detailModal}
           </pre>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import {
   Activity,
   FlaskConical,
@@ -8,7 +9,6 @@ import {
   Plug,
   Presentation,
   Swords,
-  Zap,
 } from "lucide-react";
 import { fetchHealth, getApiKey, setApiKey } from "./lib/api";
 import { AboutPage } from "./pages/AboutPage";
@@ -30,6 +30,40 @@ const TABS: { id: TabId; label: string; icon: typeof Monitor; shortcut: string }
   { id: "about", label: "About", icon: Info, shortcut: "6" },
 ];
 
+function RouteEmblem() {
+  return (
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        width="32"
+        height="32"
+        rx="4"
+        fill="#17191c"
+        stroke="#373b44"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M7 16h6l4-7h8M13 16l4 7h8"
+        stroke="#f59e0b"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="7" cy="16" r="2.2" fill="#f0ede6" />
+      <circle cx="17" cy="9" r="2" fill="#f59e0b" />
+      <circle cx="25" cy="9" r="2" fill="#14b8a6" />
+      <circle cx="17" cy="23" r="2" fill="#8a877f" />
+      <circle cx="25" cy="23" r="2" fill="#8a877f" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState<TabId>("console");
   const [policy, setPolicy] = useState<PolicyDial>({ quality_bias: 0.5 });
@@ -37,6 +71,11 @@ export default function App() {
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getApiKey());
   const [hasKey, setHasKey] = useState(() => Boolean(getApiKey()));
+
+  useEffect(() => {
+    const activeTab = TABS.find((t) => t.id === tab);
+    document.title = `${activeTab?.label ?? "Console"} — NeuroRoute Inference Router`;
+  }, [tab]);
 
   useEffect(() => {
     // Warm up backend & embedding runtime on initial page load without consuming LLM quota
@@ -47,7 +86,8 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
       ) {
         return;
       }
@@ -59,117 +99,123 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#090b10] text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#1f2738] bg-[#090b10]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
-              <Zap className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-base font-bold tracking-tight text-slate-100">
-                NeuroRoute
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        {/* Instrument Top Strip */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <RouteEmblem />
+              <div>
+                <div className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                  NeuroRoute
+                </div>
+                <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                  INFERENCE PATHWAY ROUTER
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Self-Optimizing AI Inference Mission Control
-              </div>
             </div>
-          </div>
 
-          <nav className="flex flex-wrap items-center gap-1">
-            {TABS.map((t) => {
-              const Icon = t.icon;
-              const active = tab === t.id;
-              return (
+            <nav aria-label="Primary views" className="flex flex-wrap items-center gap-1">
+              {TABS.map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setTab(t.id)}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                        : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t.label}</span>
+                    <kbd className="hidden font-mono text-[10px] text-[var(--text-muted)] sm:inline">
+                      {t.shortcut}
+                    </kbd>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center gap-2">
+              {showKeyInput ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setApiKey(apiKeyDraft);
+                    setHasKey(Boolean(apiKeyDraft.trim()));
+                    setShowKeyInput(false);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="password"
+                    aria-label="Gateway API key"
+                    value={apiKeyDraft}
+                    onChange={(e) => setApiKeyDraft(e.target.value)}
+                    placeholder="NEUROROUTE_API_KEY"
+                    className="w-36 rounded border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2 py-1 font-mono text-xs text-[var(--text-primary)] focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded bg-amber-500 px-2.5 py-1 text-xs font-semibold text-[#111214] hover:bg-amber-400"
+                  >
+                    Save
+                  </button>
+                </form>
+              ) : (
                 <button
-                  key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/40"
-                      : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
+                  onClick={() => setShowKeyInput(true)}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition-colors ${
+                    hasKey
+                      ? "border-teal-500/50 bg-teal-500/10 text-teal-300"
+                      : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                   }`}
+                  title="Set gateway NEUROROUTE_API_KEY for authenticated backends"
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t.label}
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  {hasKey ? "Key Set" : "API Key"}
                 </button>
-              );
-            })}
-          </nav>
+              )}
 
-          <div className="flex items-center gap-2">
-            {showKeyInput ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setApiKey(apiKeyDraft);
-                  setHasKey(Boolean(apiKeyDraft.trim()));
-                  setShowKeyInput(false);
-                }}
-                className="flex items-center gap-1.5"
-              >
-                <input
-                  type="password"
-                  value={apiKeyDraft}
-                  onChange={(e) => setApiKeyDraft(e.target.value)}
-                  placeholder="NEUROROUTE_API_KEY"
-                  className="w-36 rounded-lg border border-slate-700 bg-[#10141f] px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-sky-500 px-2 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-                >
-                  Save
-                </button>
-              </form>
-            ) : (
               <button
                 type="button"
-                onClick={() => setShowKeyInput(true)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-                  hasKey
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                    : "border-slate-700 text-slate-300 hover:bg-slate-800"
+                aria-pressed={presenterMode}
+                onClick={() => setPresenterMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition-colors ${
+                  presenterMode
+                    ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                    : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                 }`}
-                title="Set gateway NEUROROUTE_API_KEY for authenticated backends"
+                title="Toggle large-type presenter mode"
               >
-                <KeyRound className="h-3.5 w-3.5" />
-                {hasKey ? "Key Set" : "API Key"}
+                <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
+                {presenterMode ? "Presenter On" : "Presenter"}
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setPresenterMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-                presenterMode
-                  ? "border-sky-400 bg-sky-500/15 text-sky-300"
-                  : "border-slate-700 text-slate-300 hover:bg-slate-800"
-              }`}
-              title="Toggle large-type presenter mode"
-            >
-              <Presentation className="h-3.5 w-3.5" />
-              {presenterMode ? "Presenter On" : "Presenter"}
-            </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        {tab === "console" && (
-          <LiveConsolePage policy={policy} presenterMode={presenterMode} />
-        )}
-        {tab === "arena" && <ArenaPage policy={policy} />}
-        {tab === "bench" && <BenchmarkLabPage />}
-        {tab === "optimize" && (
-          <SelfOptimizePage policy={policy} onPolicyChange={setPolicy} />
-        )}
-        {tab === "gateway" && <GatewayPage />}
-        {tab === "about" && <AboutPage />}
-      </main>
-    </div>
+        {/* Main Workspace */}
+        <main className="mx-auto max-w-[1440px] px-4 py-4">
+          {tab === "console" && (
+            <LiveConsolePage policy={policy} presenterMode={presenterMode} />
+          )}
+          {tab === "arena" && <ArenaPage policy={policy} />}
+          {tab === "bench" && <BenchmarkLabPage />}
+          {tab === "optimize" && (
+            <SelfOptimizePage policy={policy} onPolicyChange={setPolicy} />
+          )}
+          {tab === "gateway" && <GatewayPage />}
+          {tab === "about" && <AboutPage />}
+        </main>
+      </div>
+    </MotionConfig>
   );
 }
