@@ -10,7 +10,7 @@ import {
   Swords,
   Zap,
 } from "lucide-react";
-import { getApiKey, setApiKey } from "./lib/api";
+import { fetchHealth, getApiKey, setApiKey } from "./lib/api";
 import { AboutPage } from "./pages/AboutPage";
 import { ArenaPage } from "./pages/ArenaPage";
 import { BenchmarkLabPage } from "./pages/BenchmarkLabPage";
@@ -37,6 +37,11 @@ export default function App() {
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getApiKey());
   const [hasKey, setHasKey] = useState(() => Boolean(getApiKey()));
+
+  useEffect(() => {
+    // Warm up backend & embedding runtime on initial page load without consuming LLM quota
+    fetchHealth().catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

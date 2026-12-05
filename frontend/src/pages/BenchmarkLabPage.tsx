@@ -4,6 +4,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  LabelList,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -95,13 +97,43 @@ export function BenchmarkLabPage() {
     (r) => showAblations || !r.system_id.startsWith("ablation_")
   );
 
+  const SYSTEM_COLORS: Record<string, string> = {
+    B6: "#10b981",
+    B5: "#38bdf8",
+    B3: "#fb7185",
+    B1: "#fbbf24",
+    B2: "#a78bfa",
+    B4: "#94a3b8",
+  };
+
   const chartData = visibleRuns.map((r) => ({
     name: `${r.system_id} (${r.split})`,
     system: r.system_id,
     accuracyPct: Number(((r.summary.accuracy ?? 0) * 100).toFixed(1)),
     costPer1k: Number((r.summary.shadow_cost_per_1k ?? 0).toFixed(4)),
     p50Ms: Number((r.summary.p50_latency_ms ?? 0).toFixed(0)),
+    fill: SYSTEM_COLORS[r.system_id] ?? "#64748b",
   }));
+
+  const b6Test = visibleRuns.find((r) => r.system_id === "B6" && r.split === "test");
+  const b3Test = visibleRuns.find((r) => r.system_id === "B3" && r.split === "test");
+  const headlineAvailable =
+    b6Test &&
+    b3Test &&
+    (b6Test.summary.count ?? 0) > 0 &&
+    b6Test.summary.count === b3Test.summary.count;
+  const costReductionPct =
+    headlineAvailable && (b3Test.summary.shadow_cost_per_1k ?? 0) > 0
+      ? (((b3Test.summary.shadow_cost_per_1k - b6Test.summary.shadow_cost_per_1k) /
+          b3Test.summary.shadow_cost_per_1k) *
+          100).toFixed(1)
+      : null;
+  const latReductionPct =
+    headlineAvailable && (b3Test.summary.p50_latency_ms ?? 0) > 0
+      ? (((b3Test.summary.p50_latency_ms - b6Test.summary.p50_latency_ms) /
+          b3Test.summary.p50_latency_ms) *
+          100).toFixed(1)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -173,20 +205,41 @@ export function BenchmarkLabPage() {
         </div>
       ) : (
         <>
+          {headlineAvailable && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+              <span className="font-semibold text-emerald-300">
+                Headline (N={b6Test.summary.count} matched test queries, commit{" "}
+                {b6Test.git_commit ?? "-"}):
+              </span>{" "}
+              B6 achieves {((b6Test.summary.accuracy ?? 0) * 100).toFixed(2)}% accuracy vs B3{" "}
+              {((b3Test.summary.accuracy ?? 0) * 100).toFixed(2)}%
+              {costReductionPct ? ` at ${costReductionPct}% lower shadow cost at public list prices` : ""}
+              {latReductionPct ? ` and ${latReductionPct}% lower median latency` : ""}.{" "}
+              <span className="text-slate-300">
+                (Bootstrap 95% CIs overlap at N={b6Test.summary.count}; dollar amounts reflect shadow list prices, not free-tier spend.)
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Pareto Frontier */}
             <div className="rounded-xl border border-[#1f2738] bg-[#10141f] p-4">
-              <div className="mb-3 text-xs font-semibold uppercase text-slate-400">
-                Pareto Frontier: Shadow Cost ($/1k) vs Accuracy (%)
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold uppercase text-slate-400">
+                  Pareto Frontier: Shadow Cost $/1k (list prices) vs Accuracy %
+                </span>
+                <span className="text-[11px] text-emerald-400">
+                  Top-left = Better (Higher Acc, Lower Cost)
+                </span>
               </div>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
+                  <ScatterChart margin={{ top: 18, right: 28, bottom: 10, left: 0 }}>
                     <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
                     <XAxis
                       type="number"
                       dataKey="costPer1k"
-                      name="Shadow $/1k"
+                      name="Shadow $/1k (list prices)"
                       stroke="#94a3b8"
                       fontSize={11}
                     />
@@ -194,7 +247,7 @@ export function BenchmarkLabPage() {
                       type="number"
                       dataKey="accuracyPct"
                       name="Accuracy %"
-                      domain={[0, 100]}
+                      domain={[(dataMin: number) => Math.max(0, Math.floor((dataMin - 10) / 10) * 10), 100]}
                       stroke="#94a3b8"
                       fontSize={11}
                     />
@@ -202,7 +255,12 @@ export function BenchmarkLabPage() {
                     <Tooltip
                       contentStyle={{ backgroundColor: "#0b0e15", borderColor: "#1f2738", fontSize: 12 }}
                     />
-                    <Scatter data={chartData} fill="#38bdf8" />
+                    <Scatter data={chartData}>
+                      {chartData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                      <LabelList dataKey="system" position="top" fill="#e2e8f0" fontSize={10} />
+                    </Scatter>
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>
@@ -236,9 +294,10 @@ export function BenchmarkLabPage() {
                 <tr>
                   <th className="py-2 pr-4">System</th>
                   <th className="py-2 pr-4">Split</th>
+                  <th className="py-2 pr-4">Commit</th>
                   <th className="py-2 pr-4">N</th>
                   <th className="py-2 pr-4">Accuracy</th>
-                  <th className="py-2 pr-4">Shadow $/1k</th>
+                  <th className="py-2 pr-4">Shadow $/1k (list prices)</th>
                   <th className="py-2 pr-4">p50 ms</th>
                   <th className="py-2 pr-4">ECE</th>
                   <th className="py-2">Raw File</th>
@@ -249,6 +308,7 @@ export function BenchmarkLabPage() {
                   <tr key={r.file}>
                     <td className="py-2 pr-4 font-semibold text-sky-300">{r.system_id}</td>
                     <td className="py-2 pr-4 text-slate-300">{r.split}</td>
+                    <td className="py-2 pr-4 text-slate-400">{r.git_commit ?? "-"}</td>
                     <td className="py-2 pr-4">{r.summary.count ?? 0}</td>
                     <td className="py-2 pr-4 text-emerald-400">
                       {((r.summary.accuracy ?? 0) * 100).toFixed(1)}%

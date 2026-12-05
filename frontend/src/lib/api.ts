@@ -120,8 +120,21 @@ export async function routeQuery(payload: {
     }),
   });
   if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Route request failed (${res.status}): ${err}`);
+    const raw = await res.text();
+    let detail = raw;
+    try {
+      const parsed = JSON.parse(raw) as { detail?: string };
+      if (parsed.detail) detail = parsed.detail;
+    } catch {
+      // Keep raw text when response is not JSON
+    }
+    if (res.status === 429) {
+      throw new Error(`Provider/demo rate limit reached (429): ${detail}. Use Replay Stored Run or retry shortly.`);
+    }
+    if (res.status === 504 || res.status === 408) {
+      throw new Error(`Request timed out (${res.status}): ${detail}. Try Replay Stored Run mode.`);
+    }
+    throw new Error(`Route request failed (${res.status}): ${detail}`);
   }
   return res.json() as Promise<RouteResponse>;
 }
