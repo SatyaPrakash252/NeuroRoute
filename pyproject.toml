@@ -20,9 +20,10 @@ dependencies = [
     "lightgbm>=4.5.0",
     "numpy>=1.26.0",
     "sse-starlette>=2.1.0",
-    "python-multipart>=0.0.9",
+    "python-multipart>=0.0.20",
     "rapidocr-onnxruntime>=1.3.0",
     "tenacity>=9.0.0",
+    "pyyaml>=6.0.2",
 ]
 
 [project.optional-dependencies]
