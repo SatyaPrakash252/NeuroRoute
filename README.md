@@ -4,6 +4,14 @@
 
 NeuroRoute is a self-optimizing AI inference gateway that designs a typed computational DAG (`retrieve ∥ tool → llm → verify`) per request, executes it asynchronously under a budget, evaluates calibrated multi-signal confidence, escalates or safely abstains using Value-of-Computation stopping, and learns online via a LinUCB contextual bandit.
 
+## Live Product Screenshots
+
+![NeuroRoute Live Execution Pathway Console](docs/screens/after_console.png)
+
+![NeuroRoute Benchmark Lab Pareto and Stored Runs](docs/screens/after_bench.png)
+
+> Real screenshots captured from headless Chrome against the running build (`docs/screens/` includes full before/after comparisons).
+
 ## Quick Start (<=10 Minutes from Fresh Clone)
 
 ```bash
