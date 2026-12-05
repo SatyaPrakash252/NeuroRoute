@@ -133,14 +133,9 @@ class PathwayPlanner:
         eff_policy = policy or PolicyDial()
         nodes: list[DAGNode] = []
 
-        # Optional modality pre-processing nodes
+        # Modality extraction (image OCR / audio STT) runs in /api/upload before planning;
+        # avoid emitting unregistered in-DAG OCR/STT nodes.
         modality_deps: list[str] = []
-        if "image" in signals.modalities:
-            nodes.append(DAGNode(id="ocr_1", type=NodeType.OCR, config={"query": query}))
-            modality_deps.append("ocr_1")
-        if "audio" in signals.modalities:
-            nodes.append(DAGNode(id="stt_1", type=NodeType.STT, config={"query": query}))
-            modality_deps.append("stt_1")
 
         base_llm_cfg: dict[str, Any] = {"query": query, "request_id": request_id}
         if messages:

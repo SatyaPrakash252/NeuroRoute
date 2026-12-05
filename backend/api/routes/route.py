@@ -58,17 +58,20 @@ async def route_query(
         if not queue.full():
             await queue.put(event)
 
-    receipt = await state.orchestrator.handle(
-        query=query_text,
-        request_id=req_id,
-        budget=req.budget,
-        policy=policy,
-        messages=req.messages,
-        event_callback=_emit,
-        cache_namespace=caller_ns or "global",
-        force_template=req.force_template,
-        replay=req.replay,
-    )
+    try:
+        receipt = await state.orchestrator.handle(
+            query=query_text,
+            request_id=req_id,
+            budget=req.budget,
+            policy=policy,
+            messages=req.messages,
+            event_callback=_emit,
+            cache_namespace=caller_ns or "global",
+            force_template=req.force_template,
+            replay=req.replay,
+        )
+    finally:
+        await _emit(SSENodeEvent(event_type="done", request_id=req_id, data={}))
 
     await state.repo.save_receipt(receipt)
 
