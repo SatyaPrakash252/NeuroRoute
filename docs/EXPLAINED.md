@@ -23,6 +23,7 @@ Takes a `PathwayPlan`, computes node dependencies (`in_degree`), and runs all re
 - `llm.py`: Formats prompts with `<retrieved_context>` anti-injection delimiters and calls the selected tier via `KeyPool`.
 - `verify.py`: Cross-family verifier returning a structured `{support, verdict, reason}` JSON score.
 - `self_consistency.py`: Samples `k` answers in parallel and measures agreement.
+- **Note on Multimodal**: Image OCR (`rapidocr-onnxruntime`) and audio STT (Groq Whisper Large V3) run via `/api/upload` before routing; `NodeType.VISION_LLM` is unimplemented.
 
 ## `backend/core/estimator.py` & `planner.py` — Complexity Estimator & Pathway Planner
 - `estimator.py`: Computes 15 surface features (length, digit ratio, math ops, code markers, risk/retrieval/tool cues) + local MiniLM embeddings, predicts `ComplexitySignals`, and supports LightGBM/LogisticRegression fitting on MSP oracle labels.

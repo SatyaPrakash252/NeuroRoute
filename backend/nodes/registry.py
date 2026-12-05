@@ -1,7 +1,8 @@
 """NeuroRoute — Node runner registry.
 
-Maps every NodeType to an async executor function wired to the KeyPool,
-LocalRetriever, and (later) Cache / OCR / STT.
+Maps executable DAG NodeTypes to async runner functions wired to KeyPool and
+LocalRetriever. Note: OCR and STT are handled out-of-band in `/api/upload`,
+and `VISION_LLM` is currently unimplemented.
 """
 
 from __future__ import annotations

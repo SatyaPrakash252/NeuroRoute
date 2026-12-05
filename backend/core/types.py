@@ -35,9 +35,9 @@ class NodeType(StrEnum):
     SELF_CONSISTENCY = "self_consistency"
     TOOL = "tool"
     CACHE = "cache"
-    OCR = "ocr"
-    STT = "stt"
-    VISION_LLM = "vision_llm"
+    OCR = "ocr"  # Handled out-of-band via POST /api/upload (not emitted by planner)
+    STT = "stt"  # Handled out-of-band via POST /api/upload (not emitted by planner)
+    VISION_LLM = "vision_llm"  # Unimplemented placeholder (reserved in enum only)
 
 
 class NodeStatus(StrEnum):
