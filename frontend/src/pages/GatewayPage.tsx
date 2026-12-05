@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Plug, Send } from "lucide-react";
 import { authHeaders, fetchHealth, type HealthResponse } from "../lib/api";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+const API_BASE =
+  typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
 
 export function GatewayPage() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -98,7 +99,7 @@ print(resp.choices[0].message.content)`;
               Copy
             </button>
           </div>
-          <pre className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
+          <pre className="whitespace-pre-wrap break-words rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
             {pythonSnippet}
           </pre>
         </div>
@@ -121,7 +122,7 @@ print(resp.choices[0].message.content)`;
               Copy
             </button>
           </div>
-          <pre className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
+          <pre className="whitespace-pre-wrap break-words rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs text-[var(--text-primary)]">
             {curlSnippet}
           </pre>
         </div>
