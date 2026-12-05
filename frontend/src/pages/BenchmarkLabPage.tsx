@@ -48,6 +48,7 @@ export function BenchmarkLabPage() {
   const [runningLive, setRunningLive] = useState(false);
   const [selectedSystem, setSelectedSystem] = useState("B1");
   const [showAblations, setShowAblations] = useState(false);
+  const [showSmokeRuns, setShowSmokeRuns] = useState(false);
   const [analysis, setAnalysis] = useState<BenchRunAnalysis | null>(null);
   const [selectedAnalysisFile, setSelectedAnalysisFile] = useState<string>("");
   const [detailModal, setDetailModal] = useState<string | null>(null);
@@ -110,16 +111,21 @@ export function BenchmarkLabPage() {
     }
   };
 
+  const isSmokeRun = (r: BenchmarkRunSummary) =>
+    r.split === "val" && (r.summary.count ?? 0) <= 10;
+
   const visibleRuns = runs.filter(
     (r) => showAblations || !r.system_id.startsWith("ablation_")
   );
 
-  const chartData = visibleRuns
+  const chartRuns = visibleRuns.filter((r) => showSmokeRuns || !isSmokeRun(r));
+
+  const chartData = chartRuns
     .filter((r) => Number.isFinite(r.summary.accuracy) && Number.isFinite(r.summary.shadow_cost_per_1k))
     .map((r) => ({
-      name: `${r.system_id} (${r.split})`,
+      name: isSmokeRun(r) ? `${r.system_id} (N=${r.summary.count ?? 0} smoke test)` : `${r.system_id} (${r.split})`,
       system: shortRunLabel(r.system_id, r.split),
-      accuracyPct: Number(((r.summary.accuracy ?? 0) * 100).toFixed(1)),
+      accuracyPct: Math.min(100, Number(((r.summary.accuracy ?? 0) * 100).toFixed(1))),
       costPer1k: Number((r.summary.shadow_cost_per_1k ?? 0).toFixed(4)),
       p50Ms: Number((r.summary.p50_latency_ms ?? 0).toFixed(0)),
       fill: SYSTEM_COLORS[r.system_id] ?? "#8a877f",
@@ -177,6 +183,16 @@ export function BenchmarkLabPage() {
               className="rounded border-[var(--border-strong)] bg-[var(--bg-inset)] accent-amber-500"
             />
             Show Ablations (N=20)
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={showSmokeRuns}
+              onChange={(e) => setShowSmokeRuns(e.target.checked)}
+              className="rounded border-[var(--border-strong)] bg-[var(--bg-inset)] accent-amber-500"
+            />
+            Plot N&lt;=10 Smoke Runs
           </label>
 
           <select
@@ -268,8 +284,8 @@ export function BenchmarkLabPage() {
                       type="number"
                       dataKey="accuracyPct"
                       name="Accuracy %"
-                      domain={[yMin, 104]}
-                      padding={{ top: 8, bottom: 8 }}
+                      domain={[yMin, 100]}
+                      padding={{ top: 10, bottom: 8 }}
                       stroke="#8a877f"
                       fontSize={11}
                     />
