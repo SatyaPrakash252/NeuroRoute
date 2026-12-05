@@ -298,3 +298,34 @@ def test_upload_rejects_spoofed_magic_bytes(tmp_path) -> None:
 def test_inline_comment_in_empty_api_key_treated_as_unset() -> None:
     s = Settings(neuroroute_api_key="  # Optional: protect endpoints with an API key")
     assert s.neuroroute_api_key == ""
+
+
+@pytest.mark.security
+def test_daily_request_cap_and_cors_allow_list(tmp_path) -> None:
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'cap.db'}",
+        neuroroute_rate_limit_rpm=50,
+        neuroroute_daily_request_cap=2,
+        neuroroute_cors_origins="http://localhost:5173, *",
+        neuroroute_api_key="",
+    )
+    assert settings.cors_origins_list == ["http://localhost:5173"]
+
+    set_app_state(AppState(settings=settings))
+    app = create_app(settings=settings)
+    with TestClient(app) as client:
+        # Unlisted origin must not get Access-Control-Allow-Origin
+        disallowed = client.get("/health", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in disallowed.headers
+
+        allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
+        assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+        # 2 metered /api/route calls allowed; 3rd hits daily cap (429)
+        for _ in range(2):
+            client.post("/api/route", json={"messages": []})
+        capped = client.post("/api/route", json={"messages": []})
+        assert capped.status_code == 429
+        assert capped.headers.get("x-daily-requests-remaining") == "0"
+        # Non-metered routes stay available
+        assert client.get("/health").status_code == 200

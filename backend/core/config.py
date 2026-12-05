@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     # --- Security ---
     neuroroute_cors_origins: str = "http://localhost:5173,http://localhost:3000"
     neuroroute_rate_limit_rpm: int = 60
+    neuroroute_daily_request_cap: int = 500
     neuroroute_trusted_proxy_count: int = 0
 
     # --- Provider tuning ---
@@ -83,7 +84,11 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list[str]:
-        return [o.strip() for o in self.neuroroute_cors_origins.split(",") if o.strip()]
+        return [
+            o.strip()
+            for o in self.neuroroute_cors_origins.split(",")
+            if o.strip() and o.strip() != "*"
+        ]
 
     @property
     def is_production(self) -> bool:

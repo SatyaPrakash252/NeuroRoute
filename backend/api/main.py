@@ -37,13 +37,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials="*" not in origins,
+        allow_credentials=bool(origins),
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Request-ID"],
     )
     app.add_middleware(
         RateLimitAndSizeMiddleware,
         rpm=cfg.neuroroute_rate_limit_rpm,
+        daily_cap=cfg.neuroroute_daily_request_cap,
         trusted_proxy_count=cfg.neuroroute_trusted_proxy_count,
     )
 

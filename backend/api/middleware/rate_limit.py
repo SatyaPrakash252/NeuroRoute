@@ -11,6 +11,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 MAX_BODY_BYTES = 10 * 1024 * 1024  # 10 MB (accommodates image/audio uploads)
 MAX_JSON_BODY_BYTES = 256 * 1024  # 256 KB for text JSON routes
 MAX_TRACKED_IPS = 4096
+METERED_DAILY_PATHS = {"/api/route", "/v1/chat/completions", "/api/bench/run", "/api/upload"}
 
 
 class _PayloadTooLargeError(Exception):
@@ -18,20 +19,24 @@ class _PayloadTooLargeError(Exception):
 
 
 class RateLimitAndSizeMiddleware:
-    """Pure ASGI middleware enforcing per-IP RPM limits and streaming body bounds."""
+    """Pure ASGI middleware enforcing per-IP RPM limits, daily quota cap, and streaming body bounds."""
 
     def __init__(
         self,
         app: ASGIApp,
         rpm: int = 60,
+        daily_cap: int = 500,
         trusted_proxy_count: int = 0,
         max_tracked_ips: int = MAX_TRACKED_IPS,
     ) -> None:
         self.app = app
         self.rpm = rpm
+        self.daily_cap = max(0, daily_cap)
         self.trusted_proxy_count = max(0, trusted_proxy_count)
         self.max_tracked_ips = max(64, max_tracked_ips)
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+        self._daily_date: str = ""
+        self._daily_count: int = 0
 
     def _resolve_client_ip(self, scope: Scope, headers: dict[bytes, bytes]) -> str:
         """Resolve client IP without trusting forged X-Forwarded-For unless proxy hops are configured."""
@@ -71,6 +76,19 @@ class RateLimitAndSizeMiddleware:
         window.append(now)
         return True
 
+    def _check_daily_cap(self, path: str) -> bool:
+        """Enforce a global daily request cap on metered execution endpoints."""
+        if self.daily_cap <= 0 or path not in METERED_DAILY_PATHS:
+            return True
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        if today != self._daily_date:
+            self._daily_date = today
+            self._daily_count = 0
+        if self._daily_count >= self.daily_cap:
+            return False
+        self._daily_count += 1
+        return True
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
@@ -102,6 +120,16 @@ class RateLimitAndSizeMiddleware:
                     status_code=429,
                     content={"detail": "Rate limit exceeded. Please wait before retrying."},
                     headers={"Retry-After": "60"},
+                )
+                await resp(scope, receive, send)
+                return
+            if not self._check_daily_cap(path):
+                resp = JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": "Public demo daily request cap reached. Please use Replay mode or retry tomorrow."
+                    },
+                    headers={"Retry-After": "3600", "X-Daily-Requests-Remaining": "0"},
                 )
                 await resp(scope, receive, send)
                 return
