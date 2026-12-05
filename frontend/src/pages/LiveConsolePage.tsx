@@ -59,6 +59,7 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [replayMode, setReplayMode] = useState(false);
+  const [replayFallbackNote, setReplayFallbackNote] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -80,6 +81,7 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
     if (!trimmed) return;
     setLoading(true);
     setError(null);
+    setReplayFallbackNote(null);
     setResponse(null);
     setLiveEvents([]);
     setActiveNodes([]);
@@ -112,9 +114,57 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
         persona: selectedPersona,
         replay: replayMode,
       });
-      setResponse(res);
+      if (!replayMode && res.receipt.flags.includes("provider_unavailable") && !res.receipt.flags.includes("replayed")) {
+        const replayId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : undefined;
+        const fallback = await routeQuery({
+          query: trimmed,
+          request_id: replayId,
+          policy,
+          persona: selectedPersona,
+          replay: true,
+        });
+        setReplayFallbackNote(
+          "Live providers unavailable or rate-limited — displaying Replay: stored real runs."
+        );
+        setResponse(fallback);
+      } else {
+        if (res.receipt.flags.includes("provider_unavailable")) {
+          setReplayFallbackNote(
+            "Live providers unavailable or rate-limited — displaying Replay: stored real runs."
+          );
+        }
+        setResponse(res);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
+      const msg = err instanceof Error ? err.message : "Request failed";
+      const isAuthOrValidation =
+        msg.includes("(401)") || msg.includes("(400)") || msg.includes("(413)") || msg.includes("(409)");
+      if (!replayMode && !isAuthOrValidation) {
+        try {
+          const replayId =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : undefined;
+          const fallback = await routeQuery({
+            query: trimmed,
+            request_id: replayId,
+            policy,
+            persona: selectedPersona,
+            replay: true,
+          });
+          setReplayFallbackNote(
+            "Live providers unavailable or rate-limited — displaying Replay: stored real runs."
+          );
+          setResponse(fallback);
+          return;
+        } catch {
+          // Fall through to surface original error if Replay also fails
+        }
+      }
+      setError(msg);
     } finally {
       setLoading(false);
       setActiveNodes([]);
@@ -360,6 +410,15 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
             </div>
           )}
 
+          {replayFallbackNote && (
+            <div
+              role="status"
+              className="rounded border border-amber-500/60 bg-amber-500/15 p-3 text-xs text-amber-200"
+            >
+              {replayFallbackNote}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -448,7 +507,7 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
                 )}
                 {response?.receipt.flags.includes("replayed") && (
                   <span className="rounded-sm border border-amber-500/60 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-300">
-                    Replayed
+                    Replay: stored real runs
                   </span>
                 )}
               </div>

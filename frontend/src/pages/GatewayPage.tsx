@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Plug, Send } from "lucide-react";
 import { authHeaders, fetchHealth, type HealthResponse } from "../lib/api";
 
-const API_BASE =
+const RUNTIME_API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+const SNIPPET_ORIGIN =
   typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
 
 export function GatewayPage() {
@@ -25,7 +26,7 @@ export function GatewayPage() {
   const pythonSnippet = `from openai import OpenAI
 
 client = OpenAI(
-    base_url="${API_BASE}/v1",
+    base_url="${SNIPPET_ORIGIN}/v1",
     api_key="neuroroute-demo",
 )
 
@@ -35,7 +36,7 @@ resp = client.chat.completions.create(
 )
 print(resp.choices[0].message.content)`;
 
-  const curlSnippet = `curl -i ${API_BASE}/v1/chat/completions \\
+  const curlSnippet = `curl -i ${SNIPPET_ORIGIN}/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{"model":"neuroroute-auto","messages":[{"role":"user","content":${escapedPrompt}}]}'`;
 
@@ -45,7 +46,7 @@ print(resp.choices[0].message.content)`;
     setReply(null);
     setHeaders({});
     try {
-      const res = await fetch("/v1/chat/completions", {
+      const res = await fetch(`${RUNTIME_API_BASE}/v1/chat/completions`, {
         method: "POST",
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
