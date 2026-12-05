@@ -22,6 +22,7 @@ from backend.providers.base import (
     CompletionResponse,
     ProviderAdapter,
     StreamChunk,
+    sanitize_error_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -87,7 +88,11 @@ class GoogleAIAdapter(ProviderAdapter):
         start_time = time.monotonic()
         client = await self.get_client()
 
-        url = f"{self.base_url}/models/{request.model}:generateContent?key={self.api_key}"
+        url = f"{self.base_url}/models/{request.model}:generateContent"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
 
         body = self.format_messages(request.messages)
         body["generationConfig"] = {
@@ -96,7 +101,7 @@ class GoogleAIAdapter(ProviderAdapter):
         }
 
         try:
-            resp = await client.post(url, json=body)
+            resp = await client.post(url, json=body, headers=headers)
             latency_ms = (time.monotonic() - start_time) * 1000
 
             if resp.status_code != 200:
@@ -105,7 +110,7 @@ class GoogleAIAdapter(ProviderAdapter):
                     provider=self.name,
                     model=request.model,
                     latency_ms=latency_ms,
-                    error=f"[{resp.status_code}] {reason}",
+                    error=f"[{resp.status_code}] {sanitize_error_message(reason)}",
                 )
 
             data = resp.json()
@@ -125,17 +130,18 @@ class GoogleAIAdapter(ProviderAdapter):
                 provider=self.name,
                 model=request.model,
                 latency_ms=latency_ms,
-                error=str(e),
+                error=sanitize_error_message(str(e)) or "Provider request failed",
             )
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
         """Stream a completion response from Gemini."""
         client = await self.get_client()
 
-        url = (
-            f"{self.base_url}/models/{request.model}:streamGenerateContent"
-            f"?key={self.api_key}&alt=sse"
-        )
+        url = f"{self.base_url}/models/{request.model}:streamGenerateContent?alt=sse"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
 
         body = self.format_messages(request.messages)
         body["generationConfig"] = {
@@ -144,7 +150,7 @@ class GoogleAIAdapter(ProviderAdapter):
         }
 
         try:
-            async with client.stream("POST", url, json=body) as resp:
+            async with client.stream("POST", url, json=body, headers=headers) as resp:
                 if resp.status_code != 200:
                     yield StreamChunk(error=f"HTTP {resp.status_code}")
                     return
@@ -169,7 +175,7 @@ class GoogleAIAdapter(ProviderAdapter):
             yield StreamChunk(done=True)
 
         except Exception as e:
-            yield StreamChunk(error=str(e), done=True)
+            yield StreamChunk(error=sanitize_error_message(str(e)), done=True)
 
     def _parse_response(
         self, data: dict[str, Any], model: str, latency_ms: float

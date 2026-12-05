@@ -99,22 +99,30 @@ def make_llm_runner(key_pool: KeyPool) -> Any:
                 context_blocks.append(f"<extracted_text>\n{safe_output}\n</extracted_text>")
 
         # Build messages
+        safe_query = sanitize_prompt_delimiters(query)
         messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
         if isinstance(messages_cfg, list) and messages_cfg:
-            # Append conversation history excluding duplicate system prompts
+            # Strip caller-injected system/developer roles and sanitize delimiters
             for m in messages_cfg:
-                if m.get("role") != "system":
-                    messages.append(m)
+                role = str(m.get("role", "user")).strip().lower()
+                if role in ("system", "developer"):
+                    continue
+                content = m.get("content", "")
+                if isinstance(content, str):
+                    messages.append({"role": role, "content": sanitize_prompt_delimiters(content)})
+                else:
+                    messages.append({"role": role, "content": content})
             if context_blocks and messages:
-                # Attach context to the last user message
-                last_content = str(messages[-1].get("content", ""))
+                last_content = sanitize_prompt_delimiters(str(messages[-1].get("content", "")))
                 messages[-1] = {
                     "role": messages[-1].get("role", "user"),
                     "content": "\n\n".join(context_blocks) + f"\n\nUser query: {last_content}",
                 }
         else:
             user_content = (
-                "\n\n".join(context_blocks) + f"\n\nQuestion: {query}" if context_blocks else query
+                "\n\n".join(context_blocks) + f"\n\nQuestion: {safe_query}"
+                if context_blocks
+                else safe_query
             )
             messages.append({"role": "user", "content": user_content})
 

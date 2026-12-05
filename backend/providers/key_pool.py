@@ -18,7 +18,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.core.types import ProviderName, ProviderStatus, Tier
-from backend.providers.base import CompletionRequest, CompletionResponse, ProviderAdapter
+from backend.providers.base import (
+    CompletionRequest,
+    CompletionResponse,
+    ProviderAdapter,
+    sanitize_error_message,
+)
 from backend.providers.circuit_breaker import CircuitBreaker
 
 logger = logging.getLogger(__name__)
@@ -251,9 +256,10 @@ class KeyPool:
                         cb.record_failure(err_msg)
                     last_error = err_msg
             except Exception as e:
-                cb.record_failure(str(e))
-                last_error = str(e)
-                logger.warning("Provider %s failed: %s", provider_name.value, str(e)[:200])
+                safe_err = sanitize_error_message(str(e))
+                cb.record_failure(safe_err)
+                last_error = safe_err
+                logger.warning("Provider %s failed: %s", provider_name.value, safe_err)
 
         if saw_rate_limit and "rate limit" not in last_error.lower():
             last_error = f"[429] Rate limited ({last_error})"

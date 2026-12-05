@@ -23,6 +23,7 @@ from backend.providers.base import (
     CompletionResponse,
     ProviderAdapter,
     StreamChunk,
+    sanitize_error_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ class OpenRouterAdapter(ProviderAdapter):
                 provider=self.name,
                 model=request.model,
                 latency_ms=latency_ms,
-                error=str(e),
+                error=sanitize_error_message(str(e)) or "Provider request failed",
             )
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
@@ -163,7 +164,7 @@ class OpenRouterAdapter(ProviderAdapter):
             yield StreamChunk(done=True)
 
         except Exception as e:
-            yield StreamChunk(error=str(e), done=True)
+            yield StreamChunk(error=sanitize_error_message(str(e)), done=True)
 
     def _parse_response(
         self, data: dict[str, Any], model: str, latency_ms: float

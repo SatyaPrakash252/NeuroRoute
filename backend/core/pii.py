@@ -56,7 +56,7 @@ _API_KEY_RE = re.compile(
 )
 
 _UNTRUSTED_TAG_RE = re.compile(
-    r"<(/?\s*(?:retrieved_context|tool_result|extracted_text)\b[^>]*)>",
+    r"<(/?\s*(?:retrieved_context|tool_result|extracted_text|candidate_answer|system|developer|assistant|instructions)\b[^>]*)>",
     re.IGNORECASE,
 )
 
@@ -64,6 +64,13 @@ _UNTRUSTED_TAG_RE = re.compile(
 def sanitize_prompt_delimiters(text: str) -> str:
     """Neutralize XML delimiter breakout attempts inside untrusted text."""
     return _UNTRUSTED_TAG_RE.sub(r"[\1]", text)
+
+
+def redact_for_log(text: str) -> str:
+    """Redact PII, Bearer tokens, API keys, and query-string secrets from log/error text."""
+    cleaned = re.sub(r"([?&](?:key|api_key|token)=)[^&\s]+", r"\1[REDACTED]", text, flags=re.I)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1[REDACTED]", cleaned, flags=re.I)
+    return get_pii_shield().redact(cleaned).redacted_text
 
 
 @dataclass

@@ -6,6 +6,7 @@ this interface. The key pool + tier config selects which adapter to call.
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -14,6 +15,19 @@ from typing import Any
 import httpx
 
 from backend.core.types import NodeResult, NodeStatus, NodeType, ProviderName, Tier
+
+
+def sanitize_error_message(message: str, max_len: int = 200) -> str:
+    """Strip query secrets, Bearer tokens, and excessive length from provider error text."""
+    cleaned = re.sub(r"([?&](?:key|api_key|token)=)[^&\s]+", r"\1[REDACTED]", message, flags=re.I)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1[REDACTED]", cleaned, flags=re.I)
+    cleaned = re.sub(
+        r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{16,})\b",
+        "[REDACTED_KEY]",
+        cleaned,
+    )
+    return cleaned.strip()[:max_len]
+
 
 # ---------------------------------------------------------------------------
 # Completion types
