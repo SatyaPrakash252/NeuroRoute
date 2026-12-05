@@ -39,22 +39,22 @@ docker-compose up --build
 - **OpenAI-Compatible Drop-in Gateway**: `POST /v1/chat/completions` with `X-NeuroRoute-*` trace headers.
 - **Safety & Resilience**: PII redaction before external calls, `<retrieved_context>` prompt-injection isolation, token-bucket rate limiting, per-provider circuit breakers, and semantic caching.
 
-## Benchmark Results (Test Split, N=30)
+## Benchmark Results (Test Split, N = 30, Commit `6b2c8a5`)
 
-All results generated from real stored run files in [`../bench/results/`](../bench/results/) and committed at git SHA `6b2c8a5`.
+All results generated from real stored run files in [`../bench/results/`](../bench/results/) (`bootstrap B = 10,000, seed = 42`).
 
-| System | Accuracy | Shadow $/1k | p50 (ms) | p95 (ms) | ECE | Errors |
-|--------|----------|-------------|----------|----------|-----|--------|
-| B1 Always-Small | 83.33% | \$0.07 | 742 | 1719 | — | 0 |
-| B2 Always-Large | 83.33% | \$3.30 | 867 | 5094 | — | 0 |
-| B3 Fixed Pipeline | 86.67% | \$4.20 | 3265 | 9922 | 0.125 | 4 |
-| B4 Static Rules | 83.33% | \$0.99 | 711 | 6969 | 0.180 | 3 |
-| **B5 NeuroRoute** | 80.00% | \$1.10 | 851 | 6032 | **0.064** | **0** |
-| **B6 NeuroRoute+Bandit** | **86.67%** | \$2.37 | 1586 | 6172 | 0.128 | 1 |
+| System | Accuracy (95% CI) | Shadow $/1k (list prices) | p50 (ms) | p95 (ms) | ECE | Errors |
+|--------|-------------------|---------------------------|----------|----------|-----|--------|
+| B1 Always-Small | 83.33% (`70.0%`–`96.7%`) | \$0.0717 | 742.5 | 1719.0 | — | 0 |
+| B2 Always-Large | 83.33% (`70.0%`–`96.7%`) | \$3.2973 | 867.0 | 5094.0 | — | 0 |
+| B3 Fixed Pipeline | 86.67% (`73.3%`–`96.7%`) | \$4.2033 | 3265.0 | 9922.0 | 0.125 | 4 |
+| B4 Static Rules | 83.33% (`70.0%`–`96.7%`) | \$0.9947 | 711.0 | 6969.0 | 0.180 | 3 |
+| **B5 NeuroRoute** | 80.00% (`63.3%`–`93.3%`) | \$1.0976 | 851.0 | 6032.0 | **0.064** | **0** |
+| **B6 NeuroRoute+Bandit** | **86.67%** (`73.3%`–`96.7%`) | \$2.3738 | 1585.5 | 6172.0 | 0.128 | 1 |
 
-**B6 matches B3's accuracy (86.67%) at 43.5% lower shadow cost and 2.1× lower p50 latency, with far fewer errors.**
+**Headline (`N = 30`):** B6 matches B3 accuracy (`86.67%`) at 43.5% lower shadow cost at public list prices and 51.4% lower median p50 latency, with `1` vs `4` errors (`N = 30` CIs overlap; see [`SUMMARY.md`](../bench/reports/SUMMARY.md) & [`JUDGE_SPOT_CHECK.md`](../bench/reports/JUDGE_SPOT_CHECK.md)).
 
-> Dollar figures are indicative shadow prices from `pricing.yaml` — all inference runs on \$0 free tiers. See [DISCLOSURE.md](DISCLOSURE.md).
+> Dollar figures are indicative shadow prices at public list rates from `backend/pricing.yaml` — all inference ran on \$0 free tiers. See [DISCLOSURE.md](DISCLOSURE.md).
 
 ## Documentation
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture & data flow
@@ -62,4 +62,6 @@ All results generated from real stored run files in [`../bench/results/`](../ben
 - [EXPLAINED.md](EXPLAINED.md) — Plain-language walkthrough of every module
 - [DISCLOSURE.md](DISCLOSURE.md) — Models, APIs, datasets, licences & AI assistance
 - [LIMITATIONS.md](LIMITATIONS.md) — Honest limitations & failure modes
-- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 3-minute hackathon demo walkthrough
+- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 3-minute hackathon demo walkthrough & recording checklist
+- [JUDGE_QA.md](JUDGE_QA.md) — 40 likely judge questions & honest answers
+- [SUBMISSION_FIELDS.md](SUBMISSION_FIELDS.md) — Hackathon submission form fields

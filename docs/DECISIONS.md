@@ -56,3 +56,12 @@
 - **Choice**: Serialize router (`LogisticRegression` / `LGBMBooster`) and confidence calibrator (`LogisticRegression` + `IsotonicRegression`) weights to JSON instead of Python `pickle`; enforce streaming byte limits and bounded per-IP tracking in pure ASGI middleware; neutralize closing XML delimiters inside untrusted retrieval/tool blocks; redact multimodal list turns, `inline_context`, API tokens, and upload OCR/STT text while scoping/skipping cache on PII/multi-turn requests; validate upload magic bytes; and enforce `NEUROROUTE_API_KEY` across `/api/*` and `/v1/*` when configured.
 - **Why**: Eliminates unsafe `pickle` deserialization, chunked payload bypasses, tag-breakout prompt injections, cross-user cache leaks, and unauthenticated state mutation without adding paid services or external dependencies.
 
+## D14. Hostile Re-Audit Controls (IDOR Ownership, Header-Based Auth, Per-IP Quotas, Header Hygiene)
+- **Choice**: Enforce caller `owner_ns` scoping on SQLite receipts and SSE queues, reject guessable IDs (`< 20` chars) and silent receipt overwrites (`409 Conflict`), mint HMAC share tokens (`/api/receipts/{id}/share`), pass Google AI keys in `x-goog-api-key` headers rather than `?key=` URL query strings, extend delimiter neutralization to `self_consistency`, `verify`, and `system`/`developer` caller roles, add per-IP daily request caps (`150/day`), isolate uploads into a MIME-suffixed temp sandbox without exposing raw exception text, and attach CSP/nosniff/DENY security headers in FastAPI and Nginx.
+- **Why**: Prevents cross-caller receipt enumeration, URL/exception key leakage, prompt breakout on voting/verifier branches, single-IP quota exhaustion, and client traceback leakage.
+
+## D15. Inference Instrument-Panel Aesthetic
+- **Choice**: Neutral matte-graphite surfaces (`#111214` / `#17191c`), warm off-white text (`#f0ede6`), three semantic signals (Amber `#f59e0b`, Teal `#14b8a6`, Red-Orange `#f97316`), `IBM Plex Sans` + `IBM Plex Mono` (`tabular-nums`), and an asymmetric 12-column Live Console grid putting the execution DAG above the fold.
+- **Why**: Removes decorative SaaS gradients/cards and prioritizes legible operational telemetry; validated at `99/100/100/91` Lighthouse scores and zero desktop/mobile (`390px`) console/layout errors.
+
+
