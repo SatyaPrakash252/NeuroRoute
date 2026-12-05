@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     neuroroute_cors_origins: str = "http://localhost:5173,http://localhost:3000"
     neuroroute_rate_limit_rpm: int = 60
     neuroroute_daily_request_cap: int = 500
+    neuroroute_per_ip_daily_cap: int = 150
     neuroroute_trusted_proxy_count: int = 0
 
     # --- Provider tuning ---

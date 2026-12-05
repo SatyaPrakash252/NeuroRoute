@@ -13,6 +13,7 @@ from __future__ import annotations
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS receipts (
     request_id TEXT PRIMARY KEY,
+    owner_ns TEXT NOT NULL DEFAULT 'global',
     query TEXT NOT NULL,
     answer TEXT,
     template_id TEXT NOT NULL,

@@ -9,14 +9,19 @@ from __future__ import annotations
 
 import json
 import time
-import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from backend.api.deps import get_app_state, require_api_key
+from backend.api.deps import (
+    generate_request_id,
+    get_app_state,
+    require_api_key,
+    resolve_caller_owner,
+)
+from backend.api.routes.route import MAX_MESSAGES_TOTAL_CHARS, MAX_QUERY_CHARS
 from backend.core.types import (
     ChatCompletionChoice,
     ChatCompletionRequest,
@@ -31,10 +36,26 @@ router = APIRouter()
 @router.post("/v1/chat/completions", response_model=None)
 async def chat_completions(
     req: ChatCompletionRequest,
+    request: Request,
     caller_ns: Annotated[str | None, Depends(require_api_key)] = None,
 ) -> Any:
     if not req.messages:
         raise HTTPException(status_code=400, detail="messages must not be empty")
+
+    total_chars = 0
+    for msg in req.messages:
+        c = msg.content
+        if isinstance(c, str):
+            total_chars += len(c)
+        elif isinstance(c, list):
+            for part in c:
+                if isinstance(part, dict):
+                    total_chars += len(str(part.get("text", "")))
+        if total_chars > MAX_MESSAGES_TOTAL_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Messages exceed aggregate max length ({MAX_MESSAGES_TOTAL_CHARS} chars)",
+            )
 
     last_msg = req.messages[-1]
     if isinstance(last_msg.content, list):
@@ -48,9 +69,14 @@ async def chat_completions(
 
     if not query_text:
         raise HTTPException(status_code=400, detail="Empty prompt")
+    if len(query_text) > MAX_QUERY_CHARS:
+        raise HTTPException(
+            status_code=413, detail=f"Query exceeds max length ({MAX_QUERY_CHARS} chars)"
+        )
 
     state = get_app_state()
-    req_id = uuid.uuid4().hex[:16]
+    req_id = generate_request_id()
+    owner_ns, _ = resolve_caller_owner(request)
     policy = req.x_neuroroute_policy or state.policy
 
     receipt = await state.orchestrator.handle(
@@ -59,9 +85,9 @@ async def chat_completions(
         budget=req.x_neuroroute_budget,
         policy=policy,
         messages=[m.model_dump() for m in req.messages],
-        cache_namespace=caller_ns or "global",
+        cache_namespace=caller_ns or owner_ns,
     )
-    await state.repo.save_receipt(receipt)
+    await state.repo.save_receipt(receipt, owner_ns=owner_ns)
 
     template_used = receipt.plans[-1].template_id if receipt.plans else "unknown"
     conf_val = receipt.confidence.final if receipt.confidence else 0.0

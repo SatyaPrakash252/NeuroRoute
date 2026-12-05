@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
-from backend.api.deps import get_app_state
+from backend.api.deps import get_app_state, is_valid_request_id, resolve_caller_owner
 from backend.core.bandit import LinUCBBandit, signals_to_context
 from backend.core.types import FeedbackRequest
 
@@ -14,15 +14,18 @@ router = APIRouter()
 
 
 @router.post("/api/feedback")
-async def submit_feedback(req: FeedbackRequest) -> dict[str, Any]:
+async def submit_feedback(req: FeedbackRequest, request: Request) -> dict[str, Any]:
+    if not is_valid_request_id(req.request_id):
+        raise HTTPException(status_code=404, detail="Receipt not found")
+
     state = get_app_state()
-    receipt = await state.repo.get_receipt(req.request_id)
-    if receipt is None:
+    owner_ns, _ = resolve_caller_owner(request)
+    receipt, rec_owner = await state.repo.get_receipt_with_owner(req.request_id)
+    if receipt is None or rec_owner != owner_ns:
         raise HTTPException(status_code=404, detail="Receipt not found")
 
     await state.repo.save_feedback(req.request_id, req.rating, req.comment)
 
-    # Update bandit using user feedback as quality signal
     if receipt.plans:
         plan = receipt.plans[0]
         ctx = signals_to_context(plan.signals, state.policy)

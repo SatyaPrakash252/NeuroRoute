@@ -219,8 +219,18 @@ export async function fetchBenchRunAnalysis(filename: string): Promise<BenchRunA
   return res.json() as Promise<BenchRunAnalysis>;
 }
 
-export async function fetchReceiptById(requestId: string): Promise<RouteResponse> {
-  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}`, {
+export async function fetchReceiptShareToken(requestId: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}/share`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Share link generation failed: ${res.status}`);
+  const data = (await res.json()) as { share_token: string };
+  return data.share_token;
+}
+
+export async function fetchReceiptById(requestId: string, token?: string): Promise<RouteResponse> {
+  const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}${qs}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw new Error(`Receipt lookup failed: ${res.status}`);

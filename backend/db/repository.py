@@ -32,6 +32,16 @@ class Repository:
         self._conn = await aiosqlite.connect(path)
         self._conn.row_factory = aiosqlite.Row
         await self._conn.executescript(SCHEMA_SQL)
+        # Safe schema migration for pre-existing local SQLite databases
+        async with self._conn.execute("PRAGMA table_info(receipts)") as cur:
+            cols = {row["name"] for row in await cur.fetchall()}
+        if "owner_ns" not in cols:
+            await self._conn.execute(
+                "ALTER TABLE receipts ADD COLUMN owner_ns TEXT NOT NULL DEFAULT 'global'"
+            )
+        await self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_receipts_owner_ns ON receipts(owner_ns, created_at DESC)"
+        )
         await self._conn.commit()
 
     async def close(self) -> None:
@@ -45,8 +55,8 @@ class Repository:
             raise RuntimeError("Repository not initialized. Call await repo.init() first.")
         return self._conn
 
-    async def save_receipt(self, receipt: RouteReceipt) -> None:
-        """Persist a RouteReceipt and its node results."""
+    async def save_receipt(self, receipt: RouteReceipt, owner_ns: str = "global") -> None:
+        """Persist a RouteReceipt and its node results without silently overwriting another owner's ID."""
         conn = self._require_conn()
         template_id = receipt.plans[-1].template_id if receipt.plans else "unknown"
         abstained = 1 if "abstained" in receipt.flags else 0
@@ -55,14 +65,15 @@ class Repository:
 
         await conn.execute(
             """
-            INSERT OR REPLACE INTO receipts (
-                request_id, query, answer, template_id, shadow_cost,
+            INSERT INTO receipts (
+                request_id, owner_ns, query, answer, template_id, shadow_cost,
                 latency_ms, tokens_in, tokens_out, confidence_final,
                 abstained, cached, receipt_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 receipt.request_id,
+                owner_ns,
                 receipt.query,
                 receipt.answer,
                 template_id,
@@ -106,18 +117,41 @@ class Repository:
 
     async def get_receipt(self, request_id: str) -> RouteReceipt | None:
         """Fetch a RouteReceipt by request_id."""
+        rec, _owner = await self.get_receipt_with_owner(request_id)
+        return rec
+
+    async def get_receipt_with_owner(
+        self, request_id: str
+    ) -> tuple[RouteReceipt, str] | tuple[None, None]:
+        """Fetch a RouteReceipt together with its owner namespace."""
         conn = self._require_conn()
         async with conn.execute(
-            "SELECT receipt_json FROM receipts WHERE request_id = ?", (request_id,)
+            "SELECT receipt_json, owner_ns FROM receipts WHERE request_id = ?", (request_id,)
         ) as cursor:
             row = await cursor.fetchone()
             if row is None:
-                return None
-            return RouteReceipt.model_validate_json(row["receipt_json"])
+                return None, None
+            return RouteReceipt.model_validate_json(row["receipt_json"]), str(row["owner_ns"])
 
-    async def list_recent_receipts(self, limit: int = 20) -> list[dict[str, Any]]:
-        """List recent receipt summaries."""
+    async def list_recent_receipts(
+        self, limit: int = 20, owner_ns: str | None = None
+    ) -> list[dict[str, Any]]:
+        """List recent receipt summaries, scoped to owner_ns when provided."""
         conn = self._require_conn()
+        if owner_ns is not None:
+            async with conn.execute(
+                """
+                SELECT request_id, query, template_id, shadow_cost, latency_ms,
+                       confidence_final, abstained, cached, created_at
+                FROM receipts
+                WHERE owner_ns = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (owner_ns, limit),
+            ) as cursor:
+                rows = await cursor.fetchall()
+                return [dict(r) for r in rows]
         async with conn.execute(
             """
             SELECT request_id, query, template_id, shadow_cost, latency_ms,

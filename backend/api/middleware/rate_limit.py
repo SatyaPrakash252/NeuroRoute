@@ -26,15 +26,18 @@ class RateLimitAndSizeMiddleware:
         app: ASGIApp,
         rpm: int = 60,
         daily_cap: int = 500,
+        per_ip_daily_cap: int = 150,
         trusted_proxy_count: int = 0,
         max_tracked_ips: int = MAX_TRACKED_IPS,
     ) -> None:
         self.app = app
         self.rpm = rpm
         self.daily_cap = max(0, daily_cap)
+        self.per_ip_daily_cap = max(0, per_ip_daily_cap)
         self.trusted_proxy_count = max(0, trusted_proxy_count)
         self.max_tracked_ips = max(64, max_tracked_ips)
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+        self._ip_daily: OrderedDict[str, tuple[str, int]] = OrderedDict()
         self._daily_date: str = ""
         self._daily_count: int = 0
 
@@ -76,16 +79,27 @@ class RateLimitAndSizeMiddleware:
         window.append(now)
         return True
 
-    def _check_daily_cap(self, path: str) -> bool:
-        """Enforce a global daily request cap on metered execution endpoints."""
-        if self.daily_cap <= 0 or path not in METERED_DAILY_PATHS:
+    def _check_daily_cap(self, client_ip: str, path: str) -> bool:
+        """Enforce global and per-IP daily request caps on metered execution endpoints."""
+        if path not in METERED_DAILY_PATHS:
             return True
         today = time.strftime("%Y-%m-%d", time.gmtime())
         if today != self._daily_date:
             self._daily_date = today
             self._daily_count = 0
-        if self._daily_count >= self.daily_cap:
+            self._ip_daily.clear()
+        if self.daily_cap > 0 and self._daily_count >= self.daily_cap:
             return False
+        if self.per_ip_daily_cap > 0:
+            ip_date, ip_count = self._ip_daily.get(client_ip, (today, 0))
+            if ip_date != today:
+                ip_count = 0
+            if ip_count >= self.per_ip_daily_cap:
+                return False
+            if client_ip not in self._ip_daily and len(self._ip_daily) >= self.max_tracked_ips:
+                self._ip_daily.popitem(last=False)
+            self._ip_daily[client_ip] = (today, ip_count + 1)
+            self._ip_daily.move_to_end(client_ip)
         self._daily_count += 1
         return True
 
@@ -123,7 +137,7 @@ class RateLimitAndSizeMiddleware:
                 )
                 await resp(scope, receive, send)
                 return
-            if not self._check_daily_cap(path):
+            if not self._check_daily_cap(client_ip, path):
                 resp = JSONResponse(
                     status_code=429,
                     content={

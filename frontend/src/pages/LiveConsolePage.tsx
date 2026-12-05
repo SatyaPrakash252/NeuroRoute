@@ -61,9 +61,11 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
   const [replayMode, setReplayMode] = useState(false);
 
   useEffect(() => {
-    const rid = new URLSearchParams(window.location.search).get("receipt");
+    const params = new URLSearchParams(window.location.search);
+    const rid = params.get("receipt");
     if (!rid) return;
-    fetchReceiptById(rid)
+    const token = params.get("token") ?? undefined;
+    fetchReceiptById(rid, token)
       .then((res) => {
         setQuery(res.receipt.query);
         setResponse(res);
@@ -83,10 +85,14 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
     setActiveNodes([]);
     setFeedbackSent(null);
 
-    const reqId = `ui_${Date.now().toString(36)}`;
-    const unsubscribe = replayMode
-      ? () => {}
-      : subscribeToStream(reqId, (ev) => {
+    const reqId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : undefined;
+    const unsubscribe =
+      replayMode || !reqId
+        ? () => {}
+        : subscribeToStream(reqId, (ev) => {
           setLiveEvents((prev) => [...prev, ev]);
           if (ev.event_type === "node_start" && ev.node_id) {
             setActiveNodes((prev) => [...new Set([...prev, ev.node_id!])]);

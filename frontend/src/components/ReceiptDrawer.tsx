@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
+import { fetchReceiptShareToken } from "../lib/api";
 import type { RouteReceipt } from "../types/generated";
 
 interface ReceiptDrawerProps {
@@ -19,11 +20,19 @@ export function ReceiptDrawer({ receipt }: ReceiptDrawerProps) {
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const copyShareLink = () => {
-    const url = `${window.location.origin}/?receipt=${encodeURIComponent(receipt.request_id)}`;
-    navigator.clipboard.writeText(url);
-    setShared(true);
-    setTimeout(() => setShared(false), 1800);
+  const copyShareLink = async () => {
+    try {
+      const token = await fetchReceiptShareToken(receipt.request_id);
+      const url = `${window.location.origin}/?receipt=${encodeURIComponent(receipt.request_id)}&token=${encodeURIComponent(token)}`;
+      await navigator.clipboard.writeText(url);
+      setShared(true);
+      setTimeout(() => setShared(false), 1800);
+    } catch {
+      const url = `${window.location.origin}/?receipt=${encodeURIComponent(receipt.request_id)}`;
+      await navigator.clipboard.writeText(url).catch(() => {});
+      setShared(true);
+      setTimeout(() => setShared(false), 1800);
+    }
   };
 
   const latestPlan = receipt.plans[receipt.plans.length - 1];

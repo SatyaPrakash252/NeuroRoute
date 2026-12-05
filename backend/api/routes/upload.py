@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+import re
+import secrets
 import tempfile
 from pathlib import Path
 from typing import Annotated, Any
@@ -10,13 +13,31 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from backend.core.config import get_settings
-from backend.core.pii import get_pii_shield
+from backend.core.pii import get_pii_shield, redact_for_log
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
+_MIME_TO_EXT: dict[str, str] = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "audio/wav": ".wav",
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+}
 ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 ALLOWED_AUDIO_TYPES = {"audio/wav", "audio/mpeg", "audio/mp3", "audio/webm", "audio/ogg"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+_UPLOAD_SANDBOX_DIR = Path(tempfile.gettempdir()) / "neuroroute_uploads"
+
+
+def _sanitize_filename(raw_name: str | None) -> str:
+    base = Path(raw_name or "upload").name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base)[:100]
+    return cleaned or "upload"
 
 
 def _matches_magic_bytes(content_type: str, raw: bytes) -> bool:
@@ -62,16 +83,17 @@ async def _transcribe_audio(tmp_path: Path, filename: str, content_type: str) ->
         text = str(resp.json().get("text", "")).strip()
         return text or "[Empty audio transcript]"
     except Exception as exc:
-        return f"[STT unavailable: {exc}]"
+        logger.warning("STT upstream error (%s): %s", type(exc).__name__, redact_for_log(str(exc)))
+        return "[STT service unavailable; pass transcript manually]"
 
 
 @router.post("/api/upload")
 async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]:
-    content_type = (file.content_type or "").lower()
-    if content_type not in ALLOWED_IMAGE_TYPES and content_type not in ALLOWED_AUDIO_TYPES:
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if content_type not in _MIME_TO_EXT:
         raise HTTPException(
             status_code=415,
-            detail=f"Unsupported media type: {content_type}. Allowed: PNG, JPEG, WEBP, WAV, MP3, WEBM, OGG.",
+            detail="Unsupported media type. Allowed: PNG, JPEG, WEBP, WAV, MP3, WEBM, OGG.",
         )
 
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -87,11 +109,12 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
     modality = "image" if content_type in ALLOWED_IMAGE_TYPES else "audio"
     extracted_text = ""
 
-    safe_name = Path(file.filename or "upload").name
-    suffix = Path(safe_name).suffix or (".png" if modality == "image" else ".wav")
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(raw)
-        tmp_path = Path(tmp.name)
+    safe_name = _sanitize_filename(file.filename)
+    # Derive disk suffix exclusively from validated MIME allow-list, never from client filename
+    ext = _MIME_TO_EXT[content_type]
+    _UPLOAD_SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_path = _UPLOAD_SANDBOX_DIR / f"{secrets.token_hex(16)}{ext}"
+    tmp_path.write_bytes(raw)
 
     try:
         if modality == "image":
@@ -103,7 +126,8 @@ async def upload_media(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]
                 if result:
                     extracted_text = "\n".join(line[1] for line in result)
             except Exception as exc:
-                extracted_text = f"[OCR unavailable: {exc}]"
+                logger.warning("OCR error (%s): %s", type(exc).__name__, redact_for_log(str(exc)))
+                extracted_text = "[OCR engine unavailable; pass query text directly]"
         else:
             extracted_text = await _transcribe_audio(tmp_path, safe_name, content_type)
     finally:
