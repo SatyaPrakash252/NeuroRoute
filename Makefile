@@ -23,14 +23,16 @@ smoke-bench:
 	python bench/scripts/run_benchmark.py --system B5 --split val --max-queries 10
 	@echo "Smoke benchmark complete."
 
+# === Regenerate Markdown reports from stored bench/results without re-running models ===
+bench-report:
+	python bench/scripts/generate_reports.py --results-dir bench/results --output-dir bench/reports
+
 # === Full benchmark (all systems, full test set) ===
 bench:
-	python bench/scripts/run_benchmark.py --all-systems --split test \
-		--output-dir bench/results/full_$$(date +%Y%m%d_%H%M%S)_$$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")
-	python bench/scripts/run_ablations.py \
-		--output-dir bench/results/ablations_$$(date +%Y%m%d_%H%M%S)_$$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")
-	python bench/scripts/generate_reports.py --results-dir bench/results/ --output-dir bench/reports/
-	@echo "✅ Full benchmark complete. Results in bench/results/, reports in bench/reports/"
+	python bench/scripts/run_benchmark.py --all-systems --split test
+	python bench/scripts/run_ablations.py --split test
+	python bench/scripts/generate_reports.py --results-dir bench/results --output-dir bench/reports
+	@echo "Full benchmark complete. Results in bench/results/, reports in bench/reports/"
 
 # === Setup ===
 setup:

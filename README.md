@@ -42,25 +42,39 @@ docker-compose up --build
 - **Real Stored-Run Replay Mode**: Replays genuine recorded runs from `bench/results/` (strictly labelled `Replay`) when offline or when free-tier providers hit rate limits.
 - **Security & Resilience**: PII + API token redaction before external calls, XML delimiter sanitization inside `<retrieved_context>`, upload magic-byte checks, optional `NEUROROUTE_API_KEY` Bearer auth, pure-ASGI streaming payload bounds, per-provider circuit breakers, and caller-isolated semantic caching.
 
-## Benchmark Results (Test Split, N=30)
+## Benchmark Results (`N = 30` Matched Test Queries, Commit `6b2c8a5`)
 
-All results generated from real stored run files in `bench/results/` and committed at git SHA `6b2c8a5`.
+All results come strictly from real stored run files in `bench/results/` (`bootstrap B = 10,000, seed = 42`, zero train/val/test leakage verified across `280/140/140` splits). Steady-state routing overhead (`ComplexityEstimator` + `PathwayPlanner`) measured at **6.18 ms median / 13.49 ms p95** (`0.39%` of B6 latency).
 
-| System | Accuracy | Shadow $/1k | p50 (ms) | p95 (ms) | ECE | Errors |
-|--------|----------|-------------|----------|----------|-----|--------|
-| B1 Always-Small | 83.33% | $0.07 | 742 | 1719 | — | 0 |
-| B2 Always-Large | 83.33% | $3.30 | 867 | 5094 | — | 0 |
-| B3 Fixed Pipeline | 86.67% | $4.20 | 3265 | 9922 | 0.125 | 4 |
-| B4 Static Rules | 83.33% | $0.99 | 711 | 6969 | 0.180 | 3 |
-| **B5 NeuroRoute** | 80.00% | $1.10 | 851 | 6032 | **0.064** | **0** |
-| **B6 NeuroRoute+Bandit** | **86.67%** | $2.37 | 1586 | 6172 | 0.128 | 1 |
+| System | Accuracy (95% CI) | Shadow $/1k (list prices) | p50 (ms) | p95 (ms) | ECE | Errors | Raw Run |
+|--------|-------------------|---------------------------|----------|----------|-----|--------|---------|
+| B1 Always-Small | 83.33% (`70.0%`–`96.7%`) | $0.0717 | 742.5 | 1719.0 | — | 0 | [`B1_test.json`](bench/results/20261127_190408_6b2c8a5_B1_test.json) |
+| B2 Always-Large | 83.33% (`70.0%`–`96.7%`) | $3.2973 | 867.0 | 5094.0 | — | 0 | [`B2_test.json`](bench/results/20261127_190408_6b2c8a5_B2_test.json) |
+| B3 Fixed Pipeline | 86.67% (`73.3%`–`96.7%`) | $4.2033 | 3265.0 | 9922.0 | 0.125 | 4 | [`B3_test.json`](bench/results/20261127_190408_6b2c8a5_B3_test.json) |
+| B4 Static Rules | 83.33% (`70.0%`–`96.7%`) | $0.9947 | 711.0 | 6969.0 | 0.180 | 3 | [`B4_test.json`](bench/results/20261127_190408_6b2c8a5_B4_test.json) |
+| **B5 NeuroRoute** | 80.00% (`63.3%`–`93.3%`) | $1.0976 | 851.0 | 6032.0 | **0.064** | **0** | [`B5_test.json`](bench/results/20261127_190408_6b2c8a5_B5_test.json) |
+| **B6 NeuroRoute+Bandit** | **86.67%** (`73.3%`–`96.7%`) | $2.3738 | 1585.5 | 6172.0 | 0.128 | 1 | [`B6_test.json`](bench/results/20261127_190408_6b2c8a5_B6_test.json) |
 
-**B6 matches B3's accuracy (86.67%) at 43.5% lower shadow cost and 2.1x lower p50 latency, with far fewer errors.**
+**Headline (`N = 30`):** B6 matches B3's accuracy (`86.67%` vs `86.67%`, paired delta `+0.00 pp`) at **43.5% lower shadow cost at public list prices** (`95% CI [26.4%, 65.8%]`) and **51.4% lower median latency** (`1585.5 ms` vs `3265.0 ms`, `95% CI [19.9%, 80.9%]`), with 1 vs 4 provider errors.
 
-> Dollar figures are indicative shadow prices from `backend/pricing.yaml` — all inference runs on $0 free tiers. See `docs/DISCLOSURE.md`.
+> **Honest Limitations:** (1) `N = 30` yields wide overlapping CIs; (2) `B1` beats `B5` on accuracy (`83.33%` vs `80.00%`) at ~33x lower shadow cost than `B6`, and spot-checking (`JUDGE_SPOT_CHECK.md`, `95%` agreement on `B6`, `85%` on `B1`) shows `B1` suffered two deterministic-scorer false negatives — `B6`'s real edge is cross-family verified safety on high-risk queries and avoiding `B1`'s refusal loop (`hr_leg_01`); (3) `B6` test ECE (`0.1275`) exceeds the `0.08` target (`B5` meets it at `0.0643`); (4) all dollar costs are **shadow cost at public list prices** from `backend/pricing.yaml` while inference ran on $0 free tiers. See [`bench/reports/SUMMARY.md`](bench/reports/SUMMARY.md) and [`bench/reports/JUDGE_SPOT_CHECK.md`](bench/reports/JUDGE_SPOT_CHECK.md).
+
+## Prior Art vs. NeuroRoute
+
+| System | Unit of Decision | Retrieval / Tool / Verify Planning | Confidence Calibration & Escalation | Online Adaptation |
+|---|---|---|---|---|
+| **RouteLLM** (LMSYS) | Single model pair (weak vs strong LLM) | No (prompt passed as-is) | Threshold on router score only | Offline matrix factorization / classifier |
+| **Not Diamond** | Model / API endpoint | Caller-managed | Static score routing | Offline eval-driven weights |
+| **OpenRouter Auto** | Hosted model fallback list | No | Provider availability / fallback | Managed SaaS |
+| **Martian** | Model router | Limited / caller-managed | Router confidence only | Managed SaaS |
+| **Cloud Provider Routers** (e.g., AWS/GCP model routers) | Vendor-locked model tiers | Separate services | Vendor safety filters | Vendor-managed |
+| **LiteLLM Rules** | Static YAML rules / fallback weights | Proxy retries only | HTTP status fallback | Manual config |
+| **NeuroRoute (this repo)** | **Typed DAG Pathway (`T0`–`T4`)** | Plans `retrieve ∥ tool → llm → verify` / voting | Multi-signal Platt+Isotonic score triggers escalation or abstention | Contextual LinUCB bandit from runtime signals + feedback |
 
 ## Documentation
 
+- [`bench/reports/SUMMARY.md`](bench/reports/SUMMARY.md) — Regenerated full report, CIs & per-category tables (`make bench-report`)
+- [`bench/reports/JUDGE_SPOT_CHECK.md`](bench/reports/JUDGE_SPOT_CHECK.md) — Split integrity & `20/20` human spot-check
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture & data flow
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — Engineering rationale & trade-offs
 - [`docs/EXPLAINED.md`](docs/EXPLAINED.md) — Plain-language walkthrough of every module
