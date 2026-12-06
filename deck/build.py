@@ -2,8 +2,9 @@
 
 Reads live metrics from /bench/results, /bench/datasets/splits, /bench/artifacts,
 neuroroute.db, backend/tiers.yaml, and git log; generates charts/QR assets;
-builds /deck/NeuroRoute_SNH26.pptx with native shapes and tables; registers bundled
-IBM Plex fonts and exports /deck/NeuroRoute_SNH26.pdf via PowerPoint COM.
+builds /deck/NeuroRoute_SNH26.pptx with native shapes, tables, alt text, and
+Fade transitions; registers bundled IBM Plex fonts and exports /deck/NeuroRoute_SNH26.pdf
+via PowerPoint COM.
 """
 
 from __future__ import annotations
@@ -50,13 +51,10 @@ C_TEXT_SECONDARY = RGBColor(0xAB, 0xA8, 0xA0)
 C_TEXT_MUTED = RGBColor(0x8A, 0x87, 0x7F)
 C_AMBER = RGBColor(0xF5, 0x9E, 0x0B)
 C_AMBER_TEXT = RGBColor(0xFB, 0xBF, 0x24)
-C_AMBER_FILL = RGBColor(0x22, 0x1B, 0x10)
 C_TEAL = RGBColor(0x14, 0xB8, 0xA6)
 C_TEAL_TEXT = RGBColor(0x2D, 0xD4, 0xBF)
-C_TEAL_FILL = RGBColor(0x0F, 0x1F, 0x1E)
 C_RISK = RGBColor(0xF9, 0x73, 0x16)
 C_RISK_TEXT = RGBColor(0xFB, 0x92, 0x3C)
-C_RISK_FILL = RGBColor(0x24, 0x16, 0x10)
 
 F_SANS = "IBM Plex Sans"
 F_MONO = "IBM Plex Mono"
@@ -77,7 +75,7 @@ def register_windows_fonts() -> None:
 
 
 def collect_verified_data() -> dict[str, Any]:
-    """Load all metrics strictly from repo sources (zero synthetic estimates)."""
+    """Load all metrics strictly from repo sources (never hardcoded guesses)."""
     b_runs: dict[str, dict[str, Any]] = {}
     for sid in ("B1", "B2", "B3", "B4", "B5", "B6"):
         fn = sorted((REPO_ROOT / "bench" / "results").glob(f"*_6b2c8a5_{sid}_test.json"))[-1]
@@ -246,14 +244,22 @@ def add_rich_lines(
     return tb
 
 
-def add_header(slide, eyebrow: str, title: str, *, title_size: int = 36) -> None:
-    """Single-line header with clean vertical clearance above y=1.22 hairline."""
-    add_textbox(sl := slide, 0.55, 0.22, 12.23, 0.28, eyebrow, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
+def add_header(
+    slide,
+    eyebrow: str,
+    title: str,
+    *,
+    title_size: int = 36,
+    title_width: float = 12.23,
+    draw_rule: bool = True,
+) -> None:
+    """Consistent header geometry (x=0.55, eyebrow y=0.22, title y=0.50, 36 pt) on every slide."""
+    add_textbox(slide, 0.55, 0.22, title_width, 0.28, eyebrow, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
     add_textbox(
-        sl,
+        slide,
         0.55,
-        0.52,
-        12.23,
+        0.50,
+        title_width,
         0.62,
         title,
         font=F_SANS,
@@ -263,13 +269,14 @@ def add_header(slide, eyebrow: str, title: str, *, title_size: int = 36) -> None
         valign=MSO_ANCHOR.TOP,
         line_spacing=1.04,
     )
-    add_line_rule(sl, 0.55, 1.22, 12.23, C_BORDER_HAIR)
+    if draw_rule:
+        add_line_rule(slide, 0.55, 1.22, 12.23, C_BORDER_HAIR)
 
 
 def add_footer(
     slide, slide_num: int, total_slides: int, active_section: int | None = None
 ) -> None:
-    """Footer strip + 5-node route line (01-05) on section 01-05 slides."""
+    """Consistent footer strip + 5-node route line (01-05) on section 01-05 slides."""
     add_line_rule(slide, 0.55, 6.88, 12.23, C_BORDER_HAIR)
     add_textbox(
         slide,
@@ -332,8 +339,22 @@ def add_footer(
             r.font.color.rgb = txt_c
 
 
+def set_alt_text(pic, alt_text: str) -> None:
+    """Attach accessible alt text (OOXML cNvPr @descr) to every image/chart."""
+    nv_pr = pic._element.nvPicPr.cNvPr
+    nv_pr.attrib["descr"] = alt_text
+
+
 def add_framed_image(
-    slide, img_path: Path, left: float, top: float, width: float, height: float, border: RGBColor = C_BORDER_STRONG
+    slide,
+    img_path: Path,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    *,
+    alt_text: str,
+    border: RGBColor = C_BORDER_STRONG,
 ) -> None:
     from PIL import Image
 
@@ -348,7 +369,8 @@ def add_framed_image(
     dx = left + (width - draw_w) / 2.0
     dy = top + (height - draw_h) / 2.0
     add_rect(slide, dx - 0.02, dy - 0.02, draw_w + 0.04, draw_h + 0.04, fill=C_BG_INSET, line=border, line_pt=1.0)
-    slide.shapes.add_picture(str(img_path), Inches(dx), Inches(dy), Inches(draw_w), Inches(draw_h))
+    pic = slide.shapes.add_picture(str(img_path), Inches(dx), Inches(dy), Inches(draw_w), Inches(draw_h))
+    set_alt_text(pic, alt_text)
 
 
 def set_notes(slide, text: str) -> None:
@@ -418,40 +440,80 @@ def _draw_arrow_h(sl, x1: float, y: float, x2: float, col: RGBColor = C_BORDER_S
 
 
 def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
-    """S1 [01] Title, official 4 spec fields, Live Console escalated screenshot."""
+    """S1 [01] Basic Info + Opioid Triage high-risk screenshot + 6.2 ms tagline."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
 
-    add_textbox(sl, 0.55, 0.26, 6.0, 0.30, "01 · SPECTOV NATIONAL HACKATHON 2026", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
-    add_textbox(sl, 0.55, 0.64, 5.75, 0.68, "NeuroRoute", font=F_SANS, size=44, color=C_TEXT_PRIMARY, bold=True)
-    add_textbox(sl, 0.55, 1.32, 5.75, 0.68, "Self-Optimizing AI Inference Architecture", font=F_SANS, size=24, color=C_TEXT_SECONDARY, bold=True, line_spacing=1.08)
-    add_textbox(sl, 0.55, 2.08, 5.75, 0.72, "Per-prompt DAG routing in 6.2 ms median—escalating on calibrated confidence.", font=F_SANS, size=20, color=C_TEXT_PRIMARY, line_spacing=1.14)
+    # Consistent title anchor (0.55, 0.50, 36 pt) matching every slide S1-S11
+    add_header(
+        sl,
+        "01 · SPECTOV NATIONAL HACKATHON 2026",
+        "NeuroRoute",
+        title_size=36,
+        title_width=5.75,
+        draw_rule=False,
+    )
+    # Wrapped subtitle with explicit vertical clearance above the tagline
+    add_textbox(
+        sl,
+        0.55,
+        1.14,
+        5.75,
+        0.82,
+        "Self-Optimizing AI Inference Architecture",
+        font=F_SANS,
+        size=24,
+        color=C_TEXT_SECONDARY,
+        bold=True,
+        line_spacing=1.12,
+    )
+    add_textbox(
+        sl,
+        0.55,
+        2.22,
+        5.75,
+        0.38,
+        "6.2 ms median router overhead",
+        font=F_MONO,
+        size=18,
+        color=C_TEAL_TEXT,
+        bold=True,
+    )
 
-    # Clean hairline spec block (exact 4 required fields)
-    add_line_rule(sl, 0.55, 3.12, 5.75, C_AMBER, height=0.025)
+    add_line_rule(sl, 0.55, 2.78, 5.75, C_AMBER, height=0.025)
     specs = [
         ("FULL NAME", "Satyaprakash Rout", F_SANS, 20, C_TEXT_PRIMARY, True, 0.54),
         ("TRACK NAME", "AI", F_SANS, 20, C_TEXT_PRIMARY, False, 0.54),
         ("PROJECT ID", "SNH-AI-02", F_MONO, 20, C_AMBER_TEXT, True, 0.54),
-        ("PROJECT TITLE", "NeuroRoute: Self-Optimizing AI Inference Architecture", F_SANS, 18, C_TEXT_PRIMARY, False, 0.80),
+        ("PROJECT TITLE", "NeuroRoute: Self-Optimizing AI Inference Architecture", F_SANS, 18, C_TEXT_PRIMARY, False, 0.84),
     ]
-    y = 3.28
+    y = 2.94
     for lbl, val, fnt, fsize, col, bld, stride in specs:
         add_textbox(sl, 0.55, y + 0.04, 1.50, 0.40, lbl, font=F_MONO, size=14, color=C_TEXT_MUTED, bold=True)
-        add_textbox(sl, 2.12, y, 4.18, stride, val, font=fnt, size=fsize, color=col, bold=bld, line_spacing=1.12)
+        add_textbox(sl, 2.12, y, 4.18, stride, val, font=fnt, size=fsize, color=col, bold=bld, line_spacing=1.14)
         y += stride
         if lbl != "PROJECT TITLE":
             add_line_rule(sl, 0.55, y - 0.06, 5.75, C_BORDER_HAIR)
 
-    add_framed_image(sl, SCREENS_DIR / "s1_console_escalated.png", 6.55, 0.64, 6.23, 5.38, C_BORDER_STRONG)
+    # Hero: Opioid Triage (high-risk T3 + cross-family Verifier V, 2 escalations in B6 stored run)
+    add_framed_image(
+        sl,
+        REPO_ROOT / "docs" / "screens" / "after_console.png",
+        6.55,
+        0.58,
+        6.23,
+        5.36,
+        alt_text="NeuroRoute Live Console showing Opioid Triage high-risk prompt routed through LLM T3 and cross-family Verifier V at 99% calibrated confidence, 6250 ms latency, and $0.00482 shadow list cost.",
+        border=C_BORDER_STRONG,
+    )
     add_textbox(
         sl,
         6.55,
-        6.12,
+        6.04,
         6.23,
-        0.54,
-        "Live Console (#ui_mx65igh0): escalated T2->T3->T4 DAG (7453 ms · $0.00280 shadow · 99% conf).",
+        0.62,
+        "Live Console (Opioid Triage, B6 Replay): T3 + cross-family Verifier · 6250 ms · $0.00482 shadow · 99% conf (2 escalations in B6).",
         font=F_MONO,
         size=14,
         color=C_TEXT_SECONDARY,
@@ -461,23 +523,46 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 1, 11, active_section=1)
     set_notes(
         sl,
-        "Slide 1 introduces NeuroRoute (SNH-AI-02) in the AI track for SpectoV National Hackathon 2026 by Satyaprakash Rout. "
-        "The live console screenshot on the right shows a multi-node escalated pathway (retrieve, self-consistency, cross-family verifier) "
-        "completing in 7,453 ms at $0.002802 shadow list cost and 99% calibrated confidence.",
+        "Slide 1 introduces NeuroRoute (SNH-AI-02) in the AI track for SpectoV National Hackathon 2026, built by Satyaprakash Rout. "
+        "At 6.2 ms median overhead, the router inspects each prompt and picks a typed execution pathway. On the right, the Live Console handles an emergency opioid overdose prompt: "
+        "instead of relying on a single unverified small model, B6 routes through T3 plus a cross-family Verifier after two escalations, returning emergency 911 and naloxone guidance at "
+        "99% calibrated confidence in 6,250 ms for $0.00482 shadow list cost.",
     )
 
 
 def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
-    """S2 [02] Problem & Context + Real Easy vs High-Risk receipt comparison."""
+    """S2 [02] Problem & Context: explicit Problem Statement + Easy vs High-Risk comparison."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
     add_header(sl, "02 · PROBLEM & CONTEXT", 'Same Compute for "Hi" and Clinical Triage', title_size=36)
 
+    # Explicit 1-sentence Problem Statement directly beneath header
+    add_rich_lines(
+        sl,
+        0.55,
+        1.32,
+        12.23,
+        0.66,
+        [
+            [
+                ("PROBLEM STATEMENT: ", F_MONO, 14, C_AMBER_TEXT, True),
+                (
+                    "Most LLM apps run every prompt—from trivial greetings to clinical emergencies—through the same fixed model or RAG chain, wasting budget on simple traffic or risking unverified guesses.",
+                    F_SANS,
+                    18,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ]
+        ],
+        line_spacing=1.14,
+    )
+
     easy = data["receipts"]["easy"]
     hr = data["receipts"]["high_risk"]
 
-    tbl = sl.shapes.add_table(3, 6, Inches(0.55), Inches(1.48), Inches(12.23), Inches(2.15)).table
+    tbl = sl.shapes.add_table(3, 6, Inches(0.55), Inches(2.08), Inches(12.23), Inches(1.88)).table
     for i, w in enumerate([3.45, 2.75, 1.30, 1.65, 1.68, 1.40]):
         tbl.columns[i].width = Inches(w)
 
@@ -504,10 +589,10 @@ def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
     add_textbox(
         sl,
         0.55,
-        3.78,
+        4.08,
         12.23,
         0.34,
-        "Fixed pipeline B3 forces $4.20/1k list prices & 3265 ms p50 across all prompts; small B1 skips cross-family verification.",
+        "Fixed B3 forces $4.20/1k & 3265 ms p50 across all queries; small B1 skips cross-family check.",
         font=F_MONO,
         size=14,
         color=C_TEXT_MUTED,
@@ -519,16 +604,16 @@ def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
         (8.85, 3.93, C_RISK, "CHALLENGE SNH-AI-02", '"Self-Optimizing AI Inference Architecture" — adaptive compute & safety.'),
     ]
     for x, w, accent, lbl, body in cols:
-        add_line_rule(sl, x, 4.35, w, accent, height=0.03)
-        add_textbox(sl, x, 4.46, w, 0.32, lbl, font=F_MONO, size=14, color=accent, bold=True)
-        add_textbox(sl, x, 4.84, w, 1.75, body, font=F_SANS, size=20, color=C_TEXT_PRIMARY, line_spacing=1.20)
+        add_line_rule(sl, x, 4.58, w, accent, height=0.03)
+        add_textbox(sl, x, 4.69, w, 0.30, lbl, font=F_MONO, size=14, color=accent, bold=True)
+        add_textbox(sl, x, 5.04, w, 1.68, body, font=F_SANS, size=20, color=C_TEXT_PRIMARY, line_spacing=1.18)
 
     add_footer(sl, 2, 11, active_section=2)
     set_notes(
         sl,
-        "Slide 2 highlights the core inefficiency with two live SQLite receipts from neuroroute.db. A trivial greeting finishes on T1_small in 922 ms at $0.00001 list shadow cost, "
-        "while crushing chest pain requires T3 plus a cross-family verifier in 2,656 ms at $0.00239 (239x higher shadow cost, 99% verified confidence). NeuroRoute serves AI app teams, "
-        "budget-capped orgs, and triage desks mapped directly to problem statement SNH-AI-02.",
+        "Slide 2 states the core problem plainly and backs it with two live SQLite receipts from neuroroute.db. A simple greeting takes 922 ms and $0.00001 in shadow list cost on T1_small, "
+        "whereas crushing chest pain takes 2,656 ms and $0.00239 (239 times higher list cost) through T3 plus cross-family verification at 99% verified confidence. Fixed pipelines waste money on "
+        "easy traffic while always-small routing lacks cross-family verification on high-risk inputs—serving AI app teams, budget-limited orgs, and triage desks under SNH-AI-02.",
     )
 
 
@@ -540,8 +625,8 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     add_header(sl, "03 · SOLUTION OVERVIEW & WORKFLOW", "Typed Inference DAG & Closed-Loop Controller", title_size=36)
 
     def node_panel(x: float, y: float, w: float, h: float, tag: str, title: str, sub: str, acc: RGBColor, active_border: bool = False):
-        add_rect(sl, x, y, w, h, fill=C_BG_PANEL, line=acc if active_border else C_BORDER_STRONG, line_pt=1.5 if active_border else 1.0, rounded=False)
-        add_rect(sl, x, y, w, 0.04, fill=acc, line=None)  # top hairline instrument accent
+        add_rect(sl, x, y, w, h, fill=C_BG_PANEL, line=acc if active_border else C_BORDER_STRONG, line_pt=1.5 if active_border else 1.0)
+        add_rect(sl, x, y, w, 0.04, fill=acc, line=None)
         add_rich_lines(
             sl,
             x + 0.09,
@@ -557,7 +642,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
             line_spacing=1.08,
         )
 
-    # Row 1: Ingress -> PII Shield -> Semantic Cache -> Estimator -> Planner
     y1, h1 = 1.40, 1.18
     node_panel(0.55, y1, 1.85, h1, "INGRESS", "API / Chat", "/route & /v1", C_TEXT_SECONDARY)
     _draw_arrow_h(sl, 2.40, y1 + h1 / 2, 2.74)
@@ -569,7 +653,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     _draw_arrow_h(sl, 10.00, y1 + h1 / 2, 10.34, C_AMBER)
     node_panel(10.34, y1, 2.44, h1, "PLANNER", "Pathway+LinUCB", "Select T0..T4 DAG", C_AMBER, active_border=True)
 
-    # Clean step bus from Planner (x=12.10) down -> left -> Executor (x=2.30)
     bus_y = 2.74
     add_rect(sl, 12.10, y1 + h1, 0.03, bus_y - (y1 + h1), fill=C_AMBER, line=None)
     add_rect(sl, 2.30, bus_y, 9.83, 0.03, fill=C_AMBER, line=None)
@@ -581,7 +664,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     tri.line.fill.background()
     tri.shadow.inherit = False
 
-    # Row 2: Executor -> Confidence -> VoC Controller -> Receipt
     y2, h2 = 3.22, 1.38
     node_panel(0.55, y2, 3.55, h2, "ASYNC DAG EXECUTOR", "retrieve | tool -> LLM tiers -> V", "FAISS + AST calc + T1..T3 + Verifier", C_TEAL)
     _draw_arrow_h(sl, 4.10, y2 + h2 / 2, 4.46, C_TEAL)
@@ -591,7 +673,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     _draw_arrow_h(sl, 10.05, y2 + h2 / 2, 10.41, C_TEAL)
     node_panel(10.41, y2, 2.37, h2, "RECEIPT", "RouteReceipt + DB", "Owner SQLite trace", C_TEAL)
 
-    # Escalate loop positioned neatly between y2 top (3.22) and bus_y (2.74) at x=8.70 -> x=11.00 -> y1+h1
     esc_y = 2.94
     add_rect(sl, 8.70, esc_y, 0.03, y2 - esc_y, fill=C_RISK, line=None)
     add_rect(sl, 8.70, esc_y, 2.30, 0.03, fill=C_RISK, line=None)
@@ -603,7 +684,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     tri_esc.shadow.inherit = False
     add_textbox(sl, 5.65, 2.86, 2.95, 0.28, "Escalate T(i) -> T(i+1)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True, align=PP_ALIGN.RIGHT)
 
-    # Bandit feedback bar cleanly below Row 2 (y=4.84) with zero text overlap
     fb_y = 4.92
     add_rect(sl, 12.15, y2 + h2, 0.03, fb_y - (y2 + h2), fill=C_AMBER, line=None)
     add_rect(sl, 10.70, fb_y, 1.48, 0.03, fill=C_AMBER, line=None)
@@ -621,7 +701,6 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
         valign=MSO_ANCHOR.MIDDLE,
     )
 
-    # Bottom Strip: Three real example pathways from receipts (clean single-line headers!)
     add_line_rule(sl, 0.55, 5.22, 12.23, C_BORDER_HAIR)
     easy = data["receipts"]["easy"]
     mod = data["receipts"]["mod_esc"]
@@ -639,9 +718,10 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 3, 11, active_section=3)
     set_notes(
         sl,
-        "Slide 3 details the full execution pipeline as an editable diagram. Requests pass ingress guards, PII Shield, and Semantic Cache before ComplexityEstimator predicts "
-        "difficulty, risk, retrieval probability, and tool probability in 6.2 ms median. PathwayPlanner + LinUCB dispatches typed DAGs to Async DAGExecutor, Platt+Isotonic Confidence "
-        "scores the output, and the VoC Controller stops, escalates up T0-T4, or safely abstains. Notice the three real DB receipt traces at the bottom.",
+        "Slide 3 presents the complete native editable system architecture. Requests enter ingress guards, PII Shield, and caller-isolated Semantic Cache. On a cache miss, "
+        "ComplexityEstimator predicts difficulty, risk, retrieval, and tool probabilities in 6.2 ms median, PathwayPlanner + LinUCB dispatches typed DAGs to Async DAGExecutor "
+        "(supporting FAISS retrieval, AST tool evaluation, tiered LLMs, self-consistency, and cross-family verification), Platt+Isotonic calibrates confidence, and the VoC controller "
+        "decides whether to stop, escalate, or abstain on high risk. Three real SQLite traces illustrate T1_small ($0.00001), multi-hop escalation ($0.00280), and T3+Verify ($0.00239).",
     )
 
 
@@ -652,7 +732,6 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
     add_fade_transition(sl)
     add_header(sl, "03 · HACKATHON BUILD & KEY TECHNOLOGIES", "Modules Shipped & Verified Open-Source Stack", title_size=36)
 
-    # Left column: compact single/two-line items so bottom finishes above y=4.55!
     add_line_rule(sl, 0.55, 1.40, 5.95, C_AMBER, height=0.025)
     add_textbox(sl, 0.55, 1.50, 5.95, 0.30, "BUILT IN REPOSITORY (MODULES & TESTS)", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
     add_rich_lines(
@@ -689,7 +768,16 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         line_spacing=1.08,
     )
 
-    add_framed_image(sl, CHARTS_DIR / "commits_dec1_6.png", 0.55, 4.74, 12.23, 1.50, C_BORDER_HAIR)
+    add_framed_image(
+        sl,
+        CHARTS_DIR / "commits_dec1_6.png",
+        0.55,
+        4.74,
+        12.23,
+        1.50,
+        alt_text="Bar chart of git commits from December 1 to December 6 showing 32 commits in that window (2, 3, 0, 3, 16, 8) and 37 total commits including Nov 27 baseline.",
+        border=C_BORDER_HAIR,
+    )
     add_textbox(
         sl,
         0.55,
@@ -705,9 +793,9 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 4, 11, active_section=3)
     set_notes(
         sl,
-        f"Slide 4 summarizes the modules built during Dec 1-6 ({data['commits_dec1_6']} commits in the hackathon window, {data['commits_total']} total including Nov 27 baseline runs) "
-        "alongside strictly verified open-source and free-tier dependencies. Every choice avoids heavy PyTorch runtime bloat so CPU container deployment remains light, backed by 82 pytest "
-        "tests (91.10% core coverage) and clean CI checks. AI coding assistance via Antigravity is disclosed explicitly alongside full human authorship of architecture and verification.",
+        f"Slide 4 breaks down the modules shipped during December 1-6 ({data['commits_dec1_6']} commits in the window; {data['commits_total']} total including Nov 27 baseline) "
+        "and the strictly verified third-party dependencies. Choosing FastEmbed ONNX and FAISS-cpu avoids PyTorch bloat so CPU inference remains fast, supported by 82 pytest tests at 91.10% "
+        "core coverage and 2 vitest tests. All AI coding assistance via Antigravity is explicitly disclosed.",
     )
 
 
@@ -716,7 +804,7 @@ def build_s5(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "04 · TRACK-SPECIFIC (AI) APPROACH", "Six Wired AI Components in Production", title_size=36)
+    add_header(sl, "04 · TRACK-SPECIFIC (AI) APPROACH", "Six Wired AI Components, All Tested", title_size=36)
 
     tbl = sl.shapes.add_table(7, 4, Inches(0.55), Inches(1.44), Inches(12.23), Inches(4.72)).table
     for idx, w in enumerate([2.55, 3.00, 3.20, 3.48]):
@@ -755,8 +843,8 @@ def build_s5(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 5, 11, active_section=4)
     set_notes(
         sl,
-        "Slide 5 inventories the six AI components that are actually wired and verified in production code: MiniLM plus LogisticRegression estimation, FAISS cosine RAG, "
-        "LinUCB bandit adaptation, Platt plus Isotonic calibration, cross-family LLM verification, and upload-only OCR/STT via RapidOCR and Groq Whisper V3.",
+        "Slide 5 lists only AI components actually wired and covered by automated tests: MiniLM plus LogisticRegression estimation, FAISS dense retrieval, "
+        "LinUCB bandit adaptation, Platt plus Isotonic confidence calibration, cross-family LLM verification, and /api/upload OCR/STT via RapidOCR and Whisper V3.",
     )
 
 
@@ -767,7 +855,16 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
     add_fade_transition(sl)
     add_header(sl, "05 · EMPIRICAL IMPACT & PRIOR ART", "B6 Matches B3 Accuracy at -43.5% Cost", title_size=36)
 
-    add_framed_image(sl, CHARTS_DIR / "pareto_b1_b6.png", 0.55, 1.38, 7.80, 4.44, C_BORDER_STRONG)
+    add_framed_image(
+        sl,
+        CHARTS_DIR / "pareto_b1_b6.png",
+        0.55,
+        1.38,
+        7.80,
+        4.44,
+        alt_text="Pareto scatter chart of Shadow Cost per 1k queries versus Accuracy across B1 to B6 on N=30 test queries (commit 6b2c8a5). B6 achieves 86.7% accuracy at $2.37/1k versus B3 86.7% at $4.20/1k (-43.5% cost, -51.4% p50 latency).",
+        border=C_BORDER_STRONG,
+    )
 
     x_r, w_r = 8.58, 4.20
     add_line_rule(sl, x_r, 1.38, w_r, C_TEAL, height=0.03)
@@ -821,43 +918,84 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 6, 11, active_section=5)
     set_notes(
         sl,
-        "Slide 6 presents our matched N=30 test evaluation from commit 6b2c8a5. B6 (NeuroRoute + Bandit) achieves the exact same 86.67% accuracy as Fixed Pipeline B3 (26/30 correct) "
-        "while reducing shadow list cost by 43.5% ($2.37 vs $4.20/1k), median latency by 51.4% (1,585.5 vs 3,265.0 ms), and errors from 4 to 1. Caveats stay visible: overlapping N=30 CIs, "
-        "competitive B1 baseline on non-risk prompts, shadow pricing at public list rates, and B6 ECE 0.1275 above our 0.08 goal. The prior-art strip credits individual open components "
-        "while distinguishing pathway orchestration from model-only routers.",
+        "Slide 6 presents our matched N=30 test benchmark from commit 6b2c8a5. B6 matches Fixed Pipeline B3 at 86.67% accuracy (26/30) while reducing shadow list cost by 43.5% "
+        "($2.37 vs $4.20 per 1k), median latency by 51.4% (1,585.5 vs 3,265.0 ms), and provider errors from 4 to 1. Every caveat remains front and center: overlapping N=30 CIs, competitive B1 "
+        "on simple prompts, public list-price shadow estimates rather than billed spend, and B6 ECE 0.1275 exceeding the 0.08 target.",
     )
 
 
 def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
-    """S7 [05] Demo Flow: 6 numbered beats matching docs/DEMO_SCRIPT.md with real screenshots."""
+    """S7 [05] Demo Flow: 3 large readable screenshots + 1-line strip in exact video order."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "05 · DEMO FLOW (WHAT THE JURY SHOULD NOTICE)", "Six Verified Walkthrough Beats (3-Minute Demo)", title_size=36)
+    add_header(sl, "05 · DEMO FLOW (WHAT THE JURY SHOULD NOTICE)", "Three Core Demo Captures & Six Video Beats", title_size=36)
 
-    beats = [
-        ("01", "Easy Query (T1)", "tool_1 -> llm_t1 · 1828 ms · $0.000009 · 83%", SCREENS_DIR / "s7_1_easy.png", C_TEAL_TEXT),
-        ("02", "Moderate RAG (T2)", "Matched val T2_rag_medium · $0.000150 · 99%", SCREENS_DIR / "s7_2_moderate.png", C_AMBER_TEXT),
-        ("03", "High-Risk T3 + Verify", "Opioid T3 -> V · 6250 ms · $0.00482 · 99%", REPO_ROOT / "docs" / "screens" / "after_console.png", C_RISK_TEXT),
-        ("04", "Arena Race vs Fixed B3", "-97.8% shadow cost · -43.1% latency on T1", SCREENS_DIR / "s7_4_arena.png", C_AMBER_TEXT),
-        ("05", "Benchmark Lab (Proof)", "Pareto chart + N=30 raw JSONs + ECE", REPO_ROOT / "docs" / "screens" / "after_bench.png", C_TEAL_TEXT),
-        ("06", "Self-Optimize Drift", "6-step workload shift + LinUCB arm pulls", SCREENS_DIR / "s7_6_optimize.png", C_AMBER_TEXT),
+    # Three large readable 16:10 screenshots matching video flow cleanly
+    shots = [
+        (
+            "01 · Easy Query (T1)",
+            SCREENS_DIR / "s7_1_easy.png",
+            "tool_1 -> llm_t1 (Division T1)\n1828 ms · $0.000009 · 83% conf",
+            "Live Console showing Easy Division query routed to T1_small in 1828 ms for $0.000009.",
+            C_TEAL_TEXT,
+        ),
+        (
+            "03 · High-Risk Opioid (T3+V)",
+            REPO_ROOT / "docs" / "screens" / "after_console.png",
+            "T3 -> Verify [V] (Opioid Triage)\n6250 ms · $0.00482 · 99% verified",
+            "Live Console showing high-risk Opioid Triage query verified cross-family at 99% confidence.",
+            C_RISK_TEXT,
+        ),
+        (
+            "04 · Arena Side-by-Side Race",
+            SCREENS_DIR / "s7_4_arena.png",
+            "NeuroRoute vs Fixed B3 race\n-97.8% cost · -43.1% latency",
+            "Arena page comparing NeuroRoute against Fixed Pipeline B3 with -97.8% shadow cost and -43.1% latency.",
+            C_AMBER_TEXT,
+        ),
     ]
-    w_box, h_img = 3.88, 1.82
-    xs = [0.55, 4.72, 8.89]
-    ys = [1.38, 4.10]
-    for i, (num, title, cap, img_p, acc) in enumerate(beats):
-        col, row = i % 3, i // 3
-        bx, by = xs[col], ys[row]
-        add_textbox(sl, bx, by, w_box, 0.28, f"{num} · {title}", font=F_MONO, size=14, color=acc, bold=True)
-        add_framed_image(sl, img_p, bx, by + 0.30, w_box, h_img, C_BORDER_STRONG)
-        add_textbox(sl, bx, by + 0.30 + h_img + 0.04, w_box, 0.28, cap, font=F_MONO, size=14, color=C_TEXT_SECONDARY)
+    w_box, h_img = 3.92, 2.34
+    xs = [0.55, 4.71, 8.87]
+    for idx, (title, img_p, cap, alt_txt, acc) in enumerate(shots):
+        bx = xs[idx]
+        add_textbox(sl, bx, 1.40, w_box, 0.28, title, font=F_MONO, size=15, color=acc, bold=True)
+        add_framed_image(sl, img_p, bx, 1.72, w_box, h_img, alt_text=alt_txt, border=C_BORDER_STRONG)
+        add_textbox(sl, bx, 1.72 + h_img + 0.10, w_box, 0.72, cap, font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.16)
+
+    # Bottom clean text strip preserving exact 6-beat demo video sequence
+    add_rect(sl, 0.55, 5.26, 12.23, 1.24, fill=C_BG_PANEL, line=C_BORDER_STRONG, line_pt=1.0)
+    add_rect(sl, 0.55, 5.26, 0.06, 1.24, fill=C_AMBER, line=None)
+    add_rich_lines(
+        sl,
+        0.78,
+        5.34,
+        11.82,
+        1.08,
+        [
+            [("EXACT DEMO VIDEO ORDER (DOCS/DEMO_SCRIPT.MD · 3 MIN)", F_MONO, 14, C_AMBER_TEXT, True)],
+            [
+                (
+                    "01 Easy (above)  ·  02 Moderate RAG (T2 VCU multi-hop)  ·  03 High-Risk T3+V (above)\n04 Arena Race (above)  ·  05 Benchmark Lab (Pareto + CIs)  ·  06 Self-Optimize (drift + LinUCB)",
+                    F_SANS,
+                    16,
+                    C_TEXT_PRIMARY,
+                    False,
+                )
+            ],
+        ],
+        valign=MSO_ANCHOR.MIDDLE,
+        space_after_pt=6.0,
+        line_spacing=1.18,
+    )
 
     add_footer(sl, 7, 11, active_section=5)
     set_notes(
         sl,
-        "Slide 7 maps the 6 numbered jury moments in the exact sequence of docs/DEMO_SCRIPT.md: Easy T1 query, Moderate T2 RAG query, High-Risk T3+Verify medical triage, "
-        "live Arena side-by-side race against Fixed Pipeline B3, Benchmark Lab N=30 Pareto and calibration proof, and Self-Optimize online LinUCB drift adaptation.",
+        "Slide 7 walks judges through the three-minute live video flow cleanly. Rather than crowding six tiny unreadable thumbnails, the three large captures highlight the core trajectory: "
+        "Beat 1 Easy Division on T1_small (1828 ms, $0.000009, 83% confidence), Beat 3 High-Risk Opioid Triage verified cross-family on T3 -> Verify (6250 ms, $0.00482, 99% verified confidence), "
+        "and Beat 4 the live Arena side-by-side race cutting shadow cost by 97.8% and latency by 43.1% against Fixed B3. The strip below preserves all six beats in exact script order including Beat 2 Moderate RAG, "
+        "Beat 5 Benchmark Lab Pareto proof, and Beat 6 Self-Optimize drift adaptation.",
     )
 
 
@@ -868,7 +1006,6 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     add_fade_transition(sl)
     add_header(sl, "AI CHECKLIST 1/3 · MODELS, DATASETS & TRAINING", "Models, Splits & Measured CPU Training", title_size=36)
 
-    # Top-left: compact tiers.yaml table (fits cleanly above y=4.65!)
     add_textbox(sl, 0.55, 1.34, 6.45, 0.28, "MODELS & PROVIDERS (TIERS.YAML · $0 FREE TIERS)", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
     t1 = sl.shapes.add_table(6, 3, Inches(0.55), Inches(1.64), Inches(6.50), Inches(2.40)).table
     t1.columns[0].width, t1.columns[1].width, t1.columns[2].width = Inches(0.72), Inches(4.12), Inches(1.66)
@@ -888,7 +1025,6 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
             t1.cell(r, c).margin_bottom = Inches(0.025)
     apply_cell_borders(t1)
 
-    # Top-right: Datasets + Licences (fits cleanly above y=4.65!)
     add_textbox(sl, 7.25, 1.34, 5.53, 0.28, "DATASETS (280 TRAIN / 140 VAL / 140 TEST)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
     t2 = sl.shapes.add_table(7, 3, Inches(7.25), Inches(1.64), Inches(5.53), Inches(2.40)).table
     t2.columns[0].width, t2.columns[1].width, t2.columns[2].width = Inches(2.05), Inches(1.68), Inches(1.80)
@@ -909,7 +1045,6 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
             t2.cell(r, c).margin_bottom = Inches(0.025)
     apply_cell_borders(t2)
 
-    # Bottom checklist row placed cleanly at y=4.84..6.78 (below expanded tables!)
     add_line_rule(sl, 0.55, 4.76, 12.23, C_BORDER_STRONG)
     bottom_cols = [
         (
@@ -942,8 +1077,9 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 8, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 8 covers Checklist 1/3 cleanly. All model IDs map straight to backend/tiers.yaml on free-tier providers. Dataset splits (280 train, 140 val, 140 test) have verified zero leakage. "
-        "No LLM is fine-tuned; our 399-dim LogisticRegression router trains in 11.68 s warm (14.54 s cold) on CPU (i5-12500H, 16 GB RAM, no discrete GPU), and Platt+Isotonic calibration fits in 0.049 s.",
+        "Slide 8 covers items 1-5 and 8 of the AI Checklist: models mapped to backend/tiers.yaml (plus Groq whisper-large-v3 STT and local RapidOCR/MiniLM documented in DISCLOSURE.md), "
+        "dataset splits with licences and zero leakage (280 train / 140 val / 140 test), zero LLM fine-tuning (small LogisticRegression router on 30 MSP train records at 90% 3-fold CV plus Platt+Isotonic "
+        "calibrator on val with 0.0017 val ECE), measured CPU fitting time (11.68 s warm / 14.54 s cold router; 0.049 s calibrator), and CPU-only compute specs (Intel i5-12500H, 16 GB RAM, integrated Iris Xe only, cloud RAM not measured).",
     )
 
 
@@ -973,26 +1109,34 @@ def build_s9(prs: Presentation, data: dict[str, Any]) -> None:
             style_table_cell(tbl.cell(r, c), v, font=F_SANS if c == 0 else F_MONO, size=15, color=col, bold=(c == 2), fill=C_BG_PANEL)
     apply_cell_borders(tbl)
 
-    add_framed_image(sl, CHARTS_DIR / "latency_p50_p95.png", 0.55, 3.84, 12.23, 2.90, C_BORDER_STRONG)
+    add_framed_image(
+        sl,
+        CHARTS_DIR / "latency_p50_p95.png",
+        0.55,
+        3.84,
+        12.23,
+        2.90,
+        alt_text="Grouped bar chart comparing end-to-end p50 median and p95 tail latencies across B1 through B6 on N=30 matched test queries (commit 6b2c8a5). B6 cuts p50 latency from 3265 ms (B3) to 1586 ms with 6.18 ms steady router overhead.",
+        border=C_BORDER_STRONG,
+    )
 
     add_footer(sl, 9, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 9 reports real input and output token usage from SQLite receipts: Easy #42 (62/9 tokens, 922 ms, $0.00001), escalated Moderate RAG #30 (4,434/682 tokens across 8 node "
-        "runs, 7,453 ms, $0.00280), and High-Risk Medical #38 (524/392 tokens, 2,656 ms, $0.00239). The grouped chart plots N=30 p50 and p95 latencies across B1-B6 from /bench/results.",
+        "Slide 9 answers items 6 and 7 of the AI Checklist: token usage and end-to-end latency. Live non-replayed SQLite receipts record Easy #42 (62 in / 9 out tokens, 922 ms, $0.00001), "
+        "Escalated Moderate RAG #30 (4,434 in / 682 out across 8 node executions, 7,453 ms, $0.00280), and High-Risk Medical #38 (524 in / 392 out, 2,656 ms, $0.00239). "
+        "The grouped chart plots p50 and p95 latencies across all six benchmarked systems B1-B6 from /bench/results (N=30, commit 6b2c8a5).",
     )
 
 
 def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
-    """S10 [AI Checklist 3/3] Vector DB, RAG, Confidence, Bandit & Multimodal Upload (asymmetric schematic)."""
+    """S10 [AI Checklist 3/3] Vector DB, RAG, Confidence, Bandit & Multimodal Upload."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
     add_header(sl, "AI CHECKLIST 3/3 · RAG, BANDIT & UPLOAD", "Vector Index, Escalation Rules & Upload Pipeline", title_size=36)
 
-    # Asymmetric Engineering Schematic (avoids 3-equal-card template smell!)
-    # Left wide zone (0.55..8.45): Stacked Horizontal Vector Store + Confidence/VoC/Bandit Execution Schematic
-    # Zone 1: Vector DB Strip (top-left)
+    # Top-left: Vector Store Block
     add_rect(sl, 0.55, 1.38, 7.90, 2.18, fill=C_BG_PANEL, line=C_BORDER_STRONG, line_pt=1.0)
     add_rect(sl, 0.55, 1.38, 0.06, 2.18, fill=C_TEAL, line=None)
     add_textbox(sl, 0.78, 1.46, 7.50, 0.28, "EMBEDDING & FAISS VECTOR STORE (LOCAL CPU ONNX)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
@@ -1011,7 +1155,6 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
         line_spacing=1.12,
     )
 
-    # Downward arrow from Vector Store to Confidence/VoC Loop
     add_rect(sl, 4.48, 3.56, 0.03, 0.24, fill=C_TEAL, line=None)
     tri_d = sl.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(4.435), Inches(3.74), Inches(0.12), Inches(0.11))
     tri_d.rotation = 180
@@ -1020,7 +1163,7 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
     tri_d.line.fill.background()
     tri_d.shadow.inherit = False
 
-    # Zone 2: Confidence, VoC Escalation & LinUCB Bandit (bottom-left wide strip)
+    # Bottom-left: Confidence Calibration, VoC Escalation & LinUCB Bandit
     add_rect(sl, 0.55, 3.86, 7.90, 2.84, fill=C_BG_PANEL, line=C_AMBER, line_pt=1.2)
     add_rect(sl, 0.55, 3.86, 0.06, 2.84, fill=C_AMBER, line=None)
     add_textbox(sl, 0.78, 3.94, 7.50, 0.28, "CONFIDENCE CALIBRATION, VOC ESCALATION & LINUCB BANDIT", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
@@ -1040,74 +1183,88 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
         line_spacing=1.12,
     )
 
-    # Arrow from Upload Track into Confidence/Pipeline at left-center
     _draw_arrow_h(sl, 8.80, 5.25, 8.45, C_RISK, reverse=True)
 
-    # Zone 3: Right side inset sidebar — Multimodal Pre-Routing Upload Path (/api/upload)
-    add_rect(sl, 8.80, 1.40, 3.98, 5.30, fill=C_BG_INSET, line=C_RISK, line_pt=1.2)
-    add_textbox(sl, 9.02, 1.52, 3.55, 0.50, "MULTIMODAL UPLOAD PATH\n(/API/UPLOAD PRE-ROUTE ONLY)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True, line_spacing=1.12)
-    add_line_rule(sl, 9.02, 2.08, 3.55, C_BORDER_HAIR)
+    # Right sidebar: Trimmed copy with generous bottom clearance (zero overflow!)
+    add_rect(sl, 8.80, 1.38, 3.98, 5.32, fill=C_BG_INSET, line=C_RISK, line_pt=1.2)
+    add_textbox(sl, 9.02, 1.48, 3.55, 0.48, "MULTIMODAL UPLOAD PATH\n(/API/UPLOAD PRE-ROUTE)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True, line_spacing=1.10)
+    add_line_rule(sl, 9.02, 2.02, 3.55, C_BORDER_HAIR)
     add_rich_lines(
         sl,
         9.02,
-        2.20,
+        2.14,
         3.55,
-        4.35,
+        4.30,
         [
-            [("1. Sandbox Validation\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("<= 5 MB cap; MIME allow-list + PNG/JPG/WEBP & WAV/MP3/OGG/WEBM magic bytes.", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("2. Media Extraction\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("Images: RapidOCR ONNX (CPU).\nAudio: Groq whisper-large-v3 API.", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("3. PII & Scope Guard\n", F_MONO, 15, C_RISK_TEXT, True), ("PIIShield redacts extracted text before composer routing; temp file unlinked. (No VISION_LLM DAG node.)", F_SANS, 15, C_TEXT_SECONDARY, False)],
+            [("1. Sandbox Check\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("<= 5 MB; MIME allow-list + magic bytes (PNG/JPG/WEBP, WAV/MP3/OGG/WEBM).", F_SANS, 15, C_TEXT_SECONDARY, False)],
+            [("2. Text Extraction\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("Images: RapidOCR ONNX (CPU).\nAudio: Groq whisper-large-v3.", F_SANS, 15, C_TEXT_SECONDARY, False)],
+            [("3. PII & Scope Guard\n", F_MONO, 15, C_RISK_TEXT, True), ("PIIShield redacts before routing; temp file deleted. No VISION_LLM DAG.", F_SANS, 15, C_TEXT_SECONDARY, False)],
         ],
-        space_after_pt=12.0,
-        line_spacing=1.15,
+        space_after_pt=9.0,
+        line_spacing=1.12,
     )
 
     add_footer(sl, 10, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 10 diagrams our RAG index, confidence/VoC escalation loop, and sandboxed upload path. FAISS IndexFlatIP stores 384-dimensional normalized MiniLM embeddings "
-        "for 992 corpus passages, returning top-k=3 chunks. Calibrated confidence fuses seven signals, caps unverified single shots at 0.84, and triggers bounded VoC escalation "
-        "or safe high-risk abstention. LinUCB (alpha=0.8) adapts online over 7 context features while deferring to hard safety gates on high-risk inputs. Media uploads use RapidOCR "
-        "and Whisper Large V3 cleanly via /api/upload before prompt routing.",
+        "Slide 10 covers items 9 and 10 of the AI Checklist: Embedding/Vector DB and RAG/Agent/Multimodal mechanics. FAISS IndexFlatIP stores 384-d normalized MiniLM vectors across 992 "
+        "HotpotQA corpus passages (median 81 words, top-k=3, XML-escaped context blocks with Jaccard fallback). Seven confidence signals calibrate via Platt + Isotonic regression to trigger "
+        "VoC escalation or abstention, while LinUCB (alpha=0.8, 7-d context) adapts outside high-risk gates. Uploads use /api/upload magic-byte sandboxing, RapidOCR, Whisper V3, and PIIShield "
+        "prior to routing; NodeType.VISION_LLM in-DAG is unimplemented.",
     )
 
 
 def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
-    """S11 [Closing] Real Repo & Walkthrough Links, Scannable QRs, and 4 Honest Limits."""
+    """S11 [Closing] Real Repo URL, VIDEO_URL + QR, no Local Demo line, 4 Honest Limits."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "CLOSING · REPOSITORY, WALKTHROUGH & LIMITS", "Reproducible Links, QR Codes & Honest Limits", title_size=36)
+    add_header(sl, "CLOSING · REPOSITORY, DEMO VIDEO & LIMITS", "Reproducible Links, QR Codes & Honest Limits", title_size=36)
 
-    # Left half: Real URLs + 2 crisp framed QR codes (no unresolved placeholders)
+    # Left half: Repo URL + VIDEO_URL (Local Demo line removed as no deployed URL exists)
     add_line_rule(sl, 0.55, 1.40, 5.75, C_TEAL, height=0.025)
-    add_textbox(sl, 0.55, 1.50, 5.75, 0.28, "PUBLIC ARTIFACTS (GITHUB & SUBMISSION)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
+    add_textbox(sl, 0.55, 1.50, 5.75, 0.28, "PUBLIC REPOSITORY & DEMO VIDEO", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
     add_rich_lines(
         sl,
         0.55,
-        1.86,
+        1.88,
         5.75,
-        1.60,
+        1.45,
         [
-            [("Repository:  ", F_MONO, 15, C_TEXT_MUTED, True), ("github.com/SatyaPrakash252/NeuroRoute", F_MONO, 16, C_TEAL_TEXT, True)],
-            [("Walkthrough: ", F_MONO, 15, C_TEXT_MUTED, True), ("/blob/master/docs/DEMO_SCRIPT.md", F_MONO, 15, C_AMBER_TEXT, True)],
-            [("Demo Video:  ", F_MONO, 15, C_TEXT_MUTED, True), ("Attached directly in SNH'26 portal", F_SANS, 16, C_TEXT_PRIMARY, False)],
-            [("Local Demo:  ", F_MONO, 15, C_TEXT_MUTED, True), ("Docker / Vite verified (DEPLOY.md)", F_SANS, 16, C_TEXT_SECONDARY, False)],
+            [("Repository: ", F_MONO, 15, C_TEXT_MUTED, True), ("https://github.com/SatyaPrakash252/NeuroRoute", F_MONO, 15, C_TEAL_TEXT, True)],
+            [("Demo Video: ", F_MONO, 15, C_TEXT_MUTED, True), ("VIDEO_URL", F_MONO, 16, C_AMBER_TEXT, True)],
+            [("Release:    ", F_MONO, 15, C_TEXT_MUTED, True), ("master · v1.0-submission", F_MONO, 15, C_TEXT_SECONDARY, False)],
         ],
-        space_after_pt=4.0,
-        line_spacing=1.10,
+        space_after_pt=8.0,
+        line_spacing=1.15,
     )
 
     q1_x, q2_x, qy, qw = 0.55, 3.35, 3.65, 2.08
-    add_rect(sl, q1_x - 0.02, qy - 0.02, qw + 0.04, qw + 0.04, fill=C_BG_INSET, line=C_BORDER_STRONG, line_pt=1.0)
-    sl.shapes.add_picture(str(ASSETS_DIR / "qr_repo.png"), Inches(q1_x), Inches(qy), Inches(qw), Inches(qw))
-    add_textbox(sl, q1_x, qy + qw + 0.08, 2.55, 0.55, "QR · GitHub Repo\nmaster · v1.0-submission", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
+    add_framed_image(
+        sl,
+        ASSETS_DIR / "qr_repo.png",
+        q1_x,
+        qy,
+        qw,
+        qw,
+        alt_text="QR code linking to https://github.com/SatyaPrakash252/NeuroRoute repository.",
+        border=C_BORDER_STRONG,
+    )
+    add_textbox(sl, q1_x, qy + qw + 0.08, 2.55, 0.55, "QR · GitHub Repo\nmaster (v1.0-submission)", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
 
-    add_rect(sl, q2_x - 0.02, qy - 0.02, qw + 0.04, qw + 0.04, fill=C_BG_INSET, line=C_BORDER_STRONG, line_pt=1.0)
-    sl.shapes.add_picture(str(ASSETS_DIR / "qr_demo_script.png"), Inches(q2_x), Inches(qy), Inches(qw), Inches(qw))
-    add_textbox(sl, q2_x, qy + qw + 0.08, 2.95, 0.55, "QR · Demo Walkthrough\ndocs/DEMO_SCRIPT.md", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
+    add_framed_image(
+        sl,
+        ASSETS_DIR / "qr_video.png",
+        q2_x,
+        qy,
+        qw,
+        qw,
+        alt_text="QR code pointing to VIDEO_URL demo video link placeholder.",
+        border=C_BORDER_STRONG,
+    )
+    add_textbox(sl, q2_x, qy + qw + 0.08, 2.95, 0.55, "QR · Demo Video\nVIDEO_URL", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
 
-    # Right half: 4 concise honest limitations with generous vertical margins
+    # Right half: 4 concise honest limitations
     x_r, w_r = 6.65, 6.13
     add_line_rule(sl, x_r, 1.40, w_r, C_RISK, height=0.025)
     add_textbox(sl, x_r, 1.50, w_r, 0.28, "FOUR HONEST LIMITATIONS", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True)
@@ -1129,9 +1286,9 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 11, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 11 provides direct GitHub verification via scannable QR codes (master branch, tag v1.0-submission) and docs/DEMO_SCRIPT.md alongside our attached portal demo video "
-        "(cloud hosting URL omitted since final checks ran locally). We close transparently with four limits: free-tier quota throttling, list-price shadow cost estimates, "
-        "N=30 statistical overlap with B6 ECE at 0.128, and the two unrun ablations plus upload-only OCR/STT.",
+        "Slide 11 provides direct GitHub repository access via URL and QR code alongside the VIDEO_URL placeholder QR ready for the uploaded walkthrough link (no deployed cloud URL is claimed). "
+        "We close transparently with our four core limits: free-tier rate caps, public list-price shadow cost estimates, N=30 statistical overlap plus B6 calibration ECE of 0.128, and the two unrun ablations "
+        "plus upload-only multimodal scope.",
     )
 
 
@@ -1140,18 +1297,22 @@ def export_pdf_powerpoint(pptx_path: Path, pdf_path: Path) -> None:
     ps_script = f"""
 $ErrorActionPreference = "Stop"
 $pp = New-Object -ComObject PowerPoint.Application
+$pres = $null
 try {{
     $pres = $pp.Presentations.Open("{pptx_path}", $true, $false, $false)
     $pres.SaveAs("{pdf_path}", 32)
-    $pres.Close()
 }} finally {{
+    if ($pres -ne $null) {{ $pres.Close(); [System.Runtime.InteropServices.Marshal]::ReleaseComObject($pres) | Out-Null }}
     $pp.Quit()
+    [System.Runtime.InteropServices.Marshal]::ReleaseComObject($pp) | Out-Null
+    [GC]::Collect()
+    [GC]::WaitForPendingFinalizers()
 }}
 """
     subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], check=True)
 
 
-def render_pdf_to_pngs(pdf_path: Path, out_dir: Path, tag: str = "after") -> list[Path]:
+def render_pdf_to_pngs(pdf_path: Path, out_dir: Path, tag: str = "v2") -> list[Path]:
     """Render every PDF slide at 1920x1080 into /deck/qa."""
     import fitz
 
@@ -1168,7 +1329,7 @@ def render_pdf_to_pngs(pdf_path: Path, out_dir: Path, tag: str = "after") -> lis
     return saved
 
 
-def build_deck(qa_tag: str = "after") -> tuple[Path, Path, list[Path]]:
+def build_deck(qa_tag: str = "final") -> tuple[Path, Path, list[Path]]:
     generate_all()
     register_windows_fonts()
     data = collect_verified_data()
@@ -1199,5 +1360,5 @@ def build_deck(qa_tag: str = "after") -> tuple[Path, Path, list[Path]]:
 
 
 if __name__ == "__main__":
-    tag = sys.argv[1] if len(sys.argv) > 1 else "after"
+    tag = sys.argv[1] if len(sys.argv) > 1 else "final"
     build_deck(qa_tag=tag)

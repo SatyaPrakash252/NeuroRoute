@@ -128,7 +128,7 @@ def generate_pareto_chart(runs: dict[str, dict], out_path: Path, sans: str, mono
         b6["accuracy"] * 100.0 - 0.95,
         "-43.5% shadow cost · -51.4% p50 · 1 vs 4 err",
         color=TEAL_TEXT,
-        fontsize=8.1,
+        fontsize=9.2,
         fontfamily=mono,
         fontweight="bold",
         ha="center",
@@ -164,7 +164,7 @@ def generate_pareto_chart(runs: dict[str, dict], out_path: Path, sans: str, mono
             ha=ha,
             va=va,
             color=AMBER_TEXT if sid == "B6" else (RISK_TEXT if sid == "B3" else TEXT_PRIMARY),
-            fontsize=8.8 if sid in ("B6", "B3") else 8.0,
+            fontsize=9.8 if sid in ("B6", "B3") else 9.0,
             fontweight="bold" if sid in ("B6", "B3") else "normal",
             fontfamily=mono if sid not in ("B6", "B3") else sans,
             arrowprops=dict(arrowstyle="-", color=BORDER_STRONG, lw=0.9),
@@ -381,10 +381,10 @@ def generate_all() -> dict:
     generate_latency_chart(runs, CHARTS_DIR / "latency_p50_p95.png", sans, mono)
     commits = generate_commit_chart(CHARTS_DIR / "commits_dec1_6.png", sans, mono)
     make_qr("https://github.com/SatyaPrakash252/NeuroRoute", ASSETS_DIR / "qr_repo.png")
-    make_qr(
-        "https://github.com/SatyaPrakash252/NeuroRoute/blob/master/docs/DEMO_SCRIPT.md",
-        ASSETS_DIR / "qr_demo_script.png",
-    )
+    make_qr("VIDEO_URL", ASSETS_DIR / "qr_video.png")
+    old_qr = ASSETS_DIR / "qr_demo_script.png"
+    if old_qr.exists():
+        old_qr.unlink()
     print("Generated charts & QRs cleanly. Fonts:", sans, mono, "Commits:", commits)
     return {"sans": sans, "mono": mono, "commits": commits}
 
