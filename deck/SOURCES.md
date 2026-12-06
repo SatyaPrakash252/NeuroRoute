@@ -6,7 +6,7 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 - **Author / Track / ID / Title**: Prompt specification (`Satyaprakash Rout`, `AI`, `SNH-AI-02`, `NeuroRoute: Self-Optimizing AI Inference Architecture`) + `docs/SUBMISSION_FIELDS.md`.
 - **Routing Overhead (`6.2 ms` median / `13.49 ms` p95)**: `README.md` line 72 & `docs/JUDGE_QA.md` item 4 (`6.18 ms` median).
-- **Escalated Screenshot (`#ui_mx65igh0`)**: Captured directly from running NeuroRoute Live Console loading live SQLite receipt `ui_mx65igh0` (`7453 ms`, `$0.002802`, `4434 / 682` tokens, `99%` confidence, escalation `T2_rag_medium -> T3_large_verify` then `T4_multi_verify_abstain`).
+- **Hero Screenshot (Opioid Triage)**: [`docs/screens/after_console.png`](../docs/screens/after_console.png) captured from the running Live Console executing `hr_med_05` (`T3_large_verify`, `6250 ms`, `$0.00482` shadow list cost, `99%` confidence; `escalations=2` recorded in `B6_test.json`).
 
 ## S2 — Problem & Context
 
@@ -23,7 +23,7 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 - **Modules Built**: Observed directory listing of `backend/core/`, `backend/nodes/`, `backend/api/`, `frontend/src/`, `bench/`.
 - **Test Metrics (`82 pytest`, `91.10%` core coverage, `2 vitest`)**: Measured directly in clean-clone CI run (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
-- **Git Commit Activity (`32` commits Dec 1–6; `37` total)**: `git log --format="%ad" --date=short` (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 8; plus `2026-11-27`: 5).
+- **Git Commit Activity (`35` commits Dec 1–6; `40` total incl. Nov 27 baseline)**: `git log --format="%ad" --date=short` (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 11; plus `2026-11-27`: 5 baseline).
 - **Third-Party Libraries & Free APIs**: `pyproject.toml`, `frontend/package.json`, `docs/DISCLOSURE.md`.
 
 ## S5 — AI Approach & Components
@@ -50,15 +50,12 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 - **Headline Deltas (`B6` vs `B3`)**: `python bench/scripts/generate_reports.py --results-dir bench/results --output-dir bench/reports` -> paired accuracy delta `+0.00 pp` (`0/30` query-level difference), `-43.5%` shadow cost (`CI [26.8%, 65.8%]`), `-51.4%` p50 latency (`CI [19.6%, 81.0%]`), `1 vs 4` errors.
 - **Prior Art Summary**: `README.md` Prior Art table.
 
-## S7 — Demo Flow (6 Beats)
+## S7 — Demo Flow (3 Large Screenshots + 6-Beat Order)
 
-- Beat order matches `docs/DEMO_SCRIPT.md`.
+- Beat order matches `docs/DEMO_SCRIPT.md`: `01 Easy` -> `02 Moderate RAG` -> `03 High-Risk T3+V` -> `04 Arena Race` -> `05 Benchmark Lab` -> `06 Self-Optimize`.
 - Beat 1 (`s7_1_easy.png`): Live Console Replay of `faq_08` (`B6_test.json`, `T1_small`, `1828 ms`, `$0.000009`, `83%`).
-- Beat 2 (`s7_2_moderate.png`): Live Console Replay of `hotpot_va_0` (`live_20261202_190838_2d7473e_B5_val.json`, `T2_rag_medium`, `$0.000150`, `99%`).
-- Beat 3 (`docs/screens/after_console.png`): Existing verified capture (`hr_med_05`, `T3_large_verify`, `6250 ms`, `$0.00482`, `99%`).
+- Beat 3 (`docs/screens/after_console.png`): Verified capture (`hr_med_05`, `T3_large_verify`, `6250 ms`, `$0.00482`, `99%`).
 - Beat 4 (`s7_4_arena.png`): Executed Arena race on `Division (T1)` (`-97.8%` cost delta, `-43.1%` latency delta).
-- Beat 5 (`docs/screens/after_bench.png`): Existing verified capture of Benchmark Lab (`N=30`, commit `6b2c8a5`).
-- Beat 6 (`s7_6_optimize.png`): Executed Self-Optimize 6-step drift stream + updated LinUCB table (`9` total rounds).
 
 ## S8 — AI Checklist 1/3
 
@@ -83,5 +80,5 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 
 ## S11 — Closing Links & Honest Limitations
 
-- **QR Codes (`deck/assets/qr_repo.png`, `deck/assets/qr_demo_script.png`)**: Generated from `https://github.com/SatyaPrakash252/NeuroRoute` and `https://github.com/SatyaPrakash252/NeuroRoute/blob/master/docs/DEMO_SCRIPT.md`.
+- **QR Codes (`deck/assets/qr_repo.png`, `deck/assets/qr_video.png`)**: Generated from `https://github.com/SatyaPrakash252/NeuroRoute` and the user-specified `VIDEO_URL` placeholder (awaiting uploaded link).
 - **Honest Limits**: `docs/LIMITATIONS.md` items 1–8.
