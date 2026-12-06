@@ -240,8 +240,17 @@ def generate_latency_chart(runs: dict[str, dict], out_path: Path, sans: str, mon
         "#b45309",
     ]
 
-    bars_50 = ax.bar([i - w / 2 for i in x_pos], p50s, width=w, color=p50_colors, label="p50 median (ms)", zorder=3)
-    bars_95 = ax.bar([i + w / 2 for i in x_pos], p95s, width=w, color=p95_colors, label="p95 tail (ms)", zorder=3)
+    bars_50 = ax.bar(
+        [i - w / 2 for i in x_pos],
+        p50s,
+        width=w,
+        color=p50_colors,
+        label="p50 median (ms)",
+        zorder=3,
+    )
+    bars_95 = ax.bar(
+        [i + w / 2 for i in x_pos], p95s, width=w, color=p95_colors, label="p95 tail (ms)", zorder=3
+    )
 
     for b, val in zip(bars_50, p50s, strict=True):
         ax.text(

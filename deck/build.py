@@ -99,12 +99,18 @@ def collect_verified_data() -> dict[str, Any]:
     con.close()
 
     tiers = yaml.safe_load((REPO_ROOT / "backend" / "tiers.yaml").read_text(encoding="utf-8"))
-    msp = json.loads((REPO_ROOT / "bench" / "artifacts" / "msp_labels.json").read_text(encoding="utf-8"))
-    corpus = json.loads((REPO_ROOT / "bench" / "datasets" / "rag_corpus.json").read_text(encoding="utf-8"))
+    msp = json.loads(
+        (REPO_ROOT / "bench" / "artifacts" / "msp_labels.json").read_text(encoding="utf-8")
+    )
+    corpus = json.loads(
+        (REPO_ROOT / "bench" / "datasets" / "rag_corpus.json").read_text(encoding="utf-8")
+    )
     raw_log = subprocess.check_output(
         ["git", "log", "--format=%ad", "--date=short"], cwd=str(REPO_ROOT), text=True
     )
     counts = collections.Counter(line.strip() for line in raw_log.splitlines() if line.strip())
+    days = [f"2026-12-0{i}" for i in range(1, 7)]
+    commits_vals = [counts.get(d, 0) for d in days]
 
     return {
         "b_runs": b_runs,
@@ -112,7 +118,8 @@ def collect_verified_data() -> dict[str, Any]:
         "tiers": tiers,
         "msp_count": len(msp),
         "corpus_count": len(corpus),
-        "commits_dec1_6": sum(counts.get(f"2026-12-0{i}", 0) for i in range(1, 7)),
+        "commits_vals": commits_vals,
+        "commits_dec1_6": sum(commits_vals),
         "commits_total": sum(counts.values()),
     }
 
@@ -150,7 +157,9 @@ def add_rect(
     rounded: bool = False,
 ):
     shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
-    shp = slide.shapes.add_shape(shape_type, Inches(left), Inches(top), Inches(width), Inches(height))
+    shp = slide.shapes.add_shape(
+        shape_type, Inches(left), Inches(top), Inches(width), Inches(height)
+    )
     if rounded and len(shp.adjustments) > 0:
         shp.adjustments[0] = 0.05
     if fill is not None:
@@ -168,7 +177,12 @@ def add_rect(
 
 
 def add_line_rule(
-    slide, left: float, top: float, width: float, color: RGBColor = C_BORDER_HAIR, height: float = 0.014
+    slide,
+    left: float,
+    top: float,
+    width: float,
+    color: RGBColor = C_BORDER_HAIR,
+    height: float = 0.014,
 ):
     return add_rect(slide, left, top, width, height, fill=color, line=None)
 
@@ -254,7 +268,18 @@ def add_header(
     draw_rule: bool = True,
 ) -> None:
     """Consistent header geometry (x=0.55, eyebrow y=0.22, title y=0.50, 36 pt) on every slide."""
-    add_textbox(slide, 0.55, 0.22, title_width, 0.28, eyebrow, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
+    add_textbox(
+        slide,
+        0.55,
+        0.22,
+        title_width,
+        0.28,
+        eyebrow,
+        font=F_MONO,
+        size=14,
+        color=C_AMBER_TEXT,
+        bold=True,
+    )
     add_textbox(
         slide,
         0.55,
@@ -273,9 +298,7 @@ def add_header(
         add_line_rule(slide, 0.55, 1.22, 12.23, C_BORDER_HAIR)
 
 
-def add_footer(
-    slide, slide_num: int, total_slides: int, active_section: int | None = None
-) -> None:
+def add_footer(slide, slide_num: int, total_slides: int, active_section: int | None = None) -> None:
     """Consistent footer strip + 5-node route line (01-05) on section 01-05 slides."""
     add_line_rule(slide, 0.55, 6.88, 12.23, C_BORDER_HAIR)
     add_textbox(
@@ -322,9 +345,19 @@ def add_footer(
             is_curr = sec == active_section
             fill_c = C_AMBER if is_curr else C_BG_PANEL
             line_c = C_AMBER if is_curr else (C_TEAL if sec < active_section else C_BORDER_STRONG)
-            txt_c = C_BG_CANVAS if is_curr else (C_TEAL_TEXT if sec < active_section else C_TEXT_MUTED)
+            txt_c = (
+                C_BG_CANVAS if is_curr else (C_TEAL_TEXT if sec < active_section else C_TEXT_MUTED)
+            )
             pill = add_rect(
-                slide, nx, node_y, node_w, node_h, fill=fill_c, line=line_c, line_pt=1.0, rounded=True
+                slide,
+                nx,
+                node_y,
+                node_w,
+                node_h,
+                fill=fill_c,
+                line=line_c,
+                line_pt=1.0,
+                rounded=True,
             )
             tf = pill.text_frame
             tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
@@ -355,7 +388,7 @@ def add_framed_image(
     *,
     alt_text: str,
     border: RGBColor = C_BORDER_STRONG,
-) -> None:
+) -> tuple[float, float, float, float]:
     from PIL import Image
 
     with Image.open(img_path) as im:
@@ -368,9 +401,21 @@ def add_framed_image(
         draw_h, draw_w = height, height * img_ratio
     dx = left + (width - draw_w) / 2.0
     dy = top + (height - draw_h) / 2.0
-    add_rect(slide, dx - 0.02, dy - 0.02, draw_w + 0.04, draw_h + 0.04, fill=C_BG_INSET, line=border, line_pt=1.0)
-    pic = slide.shapes.add_picture(str(img_path), Inches(dx), Inches(dy), Inches(draw_w), Inches(draw_h))
+    add_rect(
+        slide,
+        dx - 0.02,
+        dy - 0.02,
+        draw_w + 0.04,
+        draw_h + 0.04,
+        fill=C_BG_INSET,
+        line=border,
+        line_pt=1.0,
+    )
+    pic = slide.shapes.add_picture(
+        str(img_path), Inches(dx), Inches(dy), Inches(draw_w), Inches(draw_h)
+    )
     set_alt_text(pic, alt_text)
+    return dx, dy, draw_w, draw_h
 
 
 def set_notes(slide, text: str) -> None:
@@ -415,18 +460,24 @@ def apply_cell_borders(table, hex_color: str = "272A30") -> None:
             for side in ("lnL", "lnR", "lnT", "lnB"):
                 for old in tcPr.findall(qn(f"a:{side}")):
                     tcPr.remove(old)
-                ln = etree.SubElement(tcPr, f"{{{a_ns}}}{side}", w="9525", cap="flat", cmpd="sng", algn="ctr")
+                ln = etree.SubElement(
+                    tcPr, f"{{{a_ns}}}{side}", w="9525", cap="flat", cmpd="sng", algn="ctr"
+                )
                 sf = etree.SubElement(ln, f"{{{a_ns}}}solidFill")
                 etree.SubElement(sf, f"{{{a_ns}}}srgbClr", val=hex_color)
 
 
-def _draw_arrow_h(sl, x1: float, y: float, x2: float, col: RGBColor = C_BORDER_STRONG, reverse: bool = False) -> None:
+def _draw_arrow_h(
+    sl, x1: float, y: float, x2: float, col: RGBColor = C_BORDER_STRONG, reverse: bool = False
+) -> None:
     lo, hi = min(x1, x2), max(x1, x2)
     w = max(0.05, hi - lo - 0.09)
     bar_x = (lo + 0.09) if reverse else lo
     add_rect(sl, bar_x, y - 0.015, w, 0.03, fill=col, line=None)
     tri_x = lo if reverse else (hi - 0.11)
-    tri = sl.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(tri_x), Inches(y - 0.055), Inches(0.11), Inches(0.11))
+    tri = sl.shapes.add_shape(
+        MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(tri_x), Inches(y - 0.055), Inches(0.11), Inches(0.11)
+    )
     tri.rotation = 270 if reverse else 90
     tri.fill.solid()
     tri.fill.fore_color.rgb = col
@@ -440,7 +491,7 @@ def _draw_arrow_h(sl, x1: float, y: float, x2: float, col: RGBColor = C_BORDER_S
 
 
 def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
-    """S1 [01] Basic Info + Opioid Triage high-risk screenshot + 6.2 ms tagline."""
+    """S1 [01] Basic Info + enlarged Opioid Triage hero + zero gap above caption."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
@@ -451,7 +502,7 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
         "01 · SPECTOV NATIONAL HACKATHON 2026",
         "NeuroRoute",
         title_size=36,
-        title_width=5.75,
+        title_width=5.00,
         draw_rule=False,
     )
     # Wrapped subtitle with explicit vertical clearance above the tagline
@@ -459,7 +510,7 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
         sl,
         0.55,
         1.14,
-        5.75,
+        5.00,
         0.82,
         "Self-Optimizing AI Inference Architecture",
         font=F_SANS,
@@ -471,8 +522,8 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
     add_textbox(
         sl,
         0.55,
-        2.22,
-        5.75,
+        2.20,
+        5.00,
         0.38,
         "6.2 ms median router overhead",
         font=F_MONO,
@@ -481,38 +532,60 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
         bold=True,
     )
 
-    add_line_rule(sl, 0.55, 2.78, 5.75, C_AMBER, height=0.025)
+    add_line_rule(sl, 0.55, 2.74, 5.00, C_AMBER, height=0.025)
     specs = [
         ("FULL NAME", "Satyaprakash Rout", F_SANS, 20, C_TEXT_PRIMARY, True, 0.54),
         ("TRACK NAME", "AI", F_SANS, 20, C_TEXT_PRIMARY, False, 0.54),
         ("PROJECT ID", "SNH-AI-02", F_MONO, 20, C_AMBER_TEXT, True, 0.54),
-        ("PROJECT TITLE", "NeuroRoute: Self-Optimizing AI Inference Architecture", F_SANS, 18, C_TEXT_PRIMARY, False, 0.84),
+        (
+            "PROJECT TITLE",
+            "NeuroRoute: Self-Optimizing AI Inference Architecture",
+            F_SANS,
+            18,
+            C_TEXT_PRIMARY,
+            False,
+            0.92,
+        ),
     ]
-    y = 2.94
+    y = 2.90
     for lbl, val, fnt, fsize, col, bld, stride in specs:
-        add_textbox(sl, 0.55, y + 0.04, 1.50, 0.40, lbl, font=F_MONO, size=14, color=C_TEXT_MUTED, bold=True)
-        add_textbox(sl, 2.12, y, 4.18, stride, val, font=fnt, size=fsize, color=col, bold=bld, line_spacing=1.14)
+        add_textbox(
+            sl, 0.55, y + 0.04, 1.42, 0.40, lbl, font=F_MONO, size=14, color=C_TEXT_MUTED, bold=True
+        )
+        add_textbox(
+            sl,
+            2.02,
+            y,
+            3.53,
+            stride,
+            val,
+            font=fnt,
+            size=fsize,
+            color=col,
+            bold=bld,
+            line_spacing=1.14,
+        )
         y += stride
         if lbl != "PROJECT TITLE":
-            add_line_rule(sl, 0.55, y - 0.06, 5.75, C_BORDER_HAIR)
+            add_line_rule(sl, 0.55, y - 0.06, 5.00, C_BORDER_HAIR)
 
-    # Hero: Opioid Triage (high-risk T3 + cross-family Verifier V, 2 escalations in B6 stored run)
-    add_framed_image(
+    # Hero: enlarged Opioid Triage capture (16:10) with caption directly under bottom border
+    _, dy, _, dh = add_framed_image(
         sl,
         REPO_ROOT / "docs" / "screens" / "after_console.png",
-        6.55,
-        0.58,
-        6.23,
-        5.36,
+        5.80,
+        0.88,
+        6.98,
+        4.38,
         alt_text="NeuroRoute Live Console showing Opioid Triage high-risk prompt routed through LLM T3 and cross-family Verifier V at 99% calibrated confidence, 6250 ms latency, and $0.00482 shadow list cost.",
         border=C_BORDER_STRONG,
     )
     add_textbox(
         sl,
-        6.55,
-        6.04,
-        6.23,
-        0.62,
+        5.80,
+        dy + dh + 0.14,
+        6.98,
+        0.64,
         "Live Console (Opioid Triage, B6 Replay): T3 + cross-family Verifier · 6250 ms · $0.00482 shadow · 99% conf (2 escalations in B6).",
         font=F_MONO,
         size=14,
@@ -531,24 +604,26 @@ def build_s1(prs: Presentation, data: dict[str, Any]) -> None:
 
 
 def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
-    """S2 [02] Problem & Context: explicit Problem Statement + Easy vs High-Risk comparison."""
+    """S2 [02] Problem & Context: 2-line Problem Statement + Easy vs High-Risk comparison."""
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "02 · PROBLEM & CONTEXT", 'Same Compute for "Hi" and Clinical Triage', title_size=36)
+    add_header(
+        sl, "02 · PROBLEM & CONTEXT", 'Same Compute for "Hi" and Clinical Triage', title_size=36
+    )
 
-    # Explicit 1-sentence Problem Statement directly beneath header
+    # Compact 2-line Problem Statement guaranteed clear of table below
     add_rich_lines(
         sl,
         0.55,
         1.32,
         12.23,
-        0.66,
+        0.62,
         [
             [
                 ("PROBLEM STATEMENT: ", F_MONO, 14, C_AMBER_TEXT, True),
                 (
-                    "Most LLM apps run every prompt—from trivial greetings to clinical emergencies—through the same fixed model or RAG chain, wasting budget on simple traffic or risking unverified guesses.",
+                    "LLM apps often send greetings and clinical triage through one fixed pipeline, wasting budget on easy prompts or risking unverified guesses.",
                     F_SANS,
                     18,
                     C_TEXT_PRIMARY,
@@ -556,22 +631,59 @@ def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
                 ),
             ]
         ],
-        line_spacing=1.14,
+        line_spacing=1.12,
     )
 
     easy = data["receipts"]["easy"]
     hr = data["receipts"]["high_risk"]
 
-    tbl = sl.shapes.add_table(3, 6, Inches(0.55), Inches(2.08), Inches(12.23), Inches(1.88)).table
+    tbl = sl.shapes.add_table(3, 6, Inches(0.55), Inches(2.14), Inches(12.23), Inches(1.84)).table
     for i, w in enumerate([3.45, 2.75, 1.30, 1.65, 1.68, 1.40]):
         tbl.columns[i].width = Inches(w)
 
-    for c, h in enumerate(["Stored Prompt (DB Receipt)", "Selected Pathway", "Latency", "Tokens In/Out", "Shadow $ (list)", "Confidence"]):
-        style_table_cell(tbl.cell(0, c), h, font=F_MONO, size=14, color=C_TEXT_SECONDARY, bold=True, fill=C_BG_INSET)
+    for c, h in enumerate(
+        [
+            "Stored Prompt (DB Receipt)",
+            "Selected Pathway",
+            "Latency",
+            "Tokens In/Out",
+            "Shadow $ (list)",
+            "Confidence",
+        ]
+    ):
+        style_table_cell(
+            tbl.cell(0, c),
+            h,
+            font=F_MONO,
+            size=14,
+            color=C_TEXT_SECONDARY,
+            bold=True,
+            fill=C_BG_INSET,
+        )
 
     rows_spec = [
-        ([f'"{easy["query"]}" (#42)', "T1_small (flash-lite)", f"{easy['latency_ms']:.0f} ms", f"{easy['tokens_in']} / {easy['tokens_out']}", f"${easy['shadow_cost']:.5f}", f"{easy['confidence_final']*100:.0f}%"], C_TEAL_TEXT),
-        (['"Crushing chest pain..." (#38)', "T3 + Verifier (V)", f"{hr['latency_ms']:.0f} ms", f"{hr['tokens_in']} / {hr['tokens_out']}", f"${hr['shadow_cost']:.5f} (239x)", f"{hr['confidence_final']*100:.0f}% verified"], C_RISK_TEXT),
+        (
+            [
+                f'"{easy["query"]}" (#42)',
+                "T1_small (flash-lite)",
+                f"{easy['latency_ms']:.0f} ms",
+                f"{easy['tokens_in']} / {easy['tokens_out']}",
+                f"${easy['shadow_cost']:.5f}",
+                f"{easy['confidence_final'] * 100:.0f}%",
+            ],
+            C_TEAL_TEXT,
+        ),
+        (
+            [
+                '"Crushing chest pain..." (#38)',
+                "T3 + Verifier (V)",
+                f"{hr['latency_ms']:.0f} ms",
+                f"{hr['tokens_in']} / {hr['tokens_out']}",
+                f"${hr['shadow_cost']:.5f} (239x)",
+                f"{hr['confidence_final'] * 100:.0f}% verified",
+            ],
+            C_RISK_TEXT,
+        ),
     ]
     for r_idx, (vals, accent) in enumerate(rows_spec, start=1):
         for c_idx, val in enumerate(vals):
@@ -599,14 +711,43 @@ def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
     )
 
     cols = [
-        (0.55, 3.85, C_TEAL, "TARGET USERS", "AI app teams, cost-constrained orgs, support & triage desks."),
-        (4.65, 3.95, C_AMBER, "WHY IT MATTERS", "Cuts shadow spend, p50 latency & energy while blocking unverified guesses."),
-        (8.85, 3.93, C_RISK, "CHALLENGE SNH-AI-02", '"Self-Optimizing AI Inference Architecture" — adaptive compute & safety.'),
+        (
+            0.55,
+            3.85,
+            C_TEAL,
+            "TARGET USERS",
+            "AI app teams, cost-constrained orgs, support & triage desks.",
+        ),
+        (
+            4.65,
+            3.95,
+            C_AMBER,
+            "WHY IT MATTERS",
+            "Cuts shadow spend, p50 latency & energy while blocking unverified guesses.",
+        ),
+        (
+            8.85,
+            3.93,
+            C_RISK,
+            "CHALLENGE SNH-AI-02",
+            '"Self-Optimizing AI Inference Architecture" — adaptive compute & safety.',
+        ),
     ]
     for x, w, accent, lbl, body in cols:
         add_line_rule(sl, x, 4.58, w, accent, height=0.03)
         add_textbox(sl, x, 4.69, w, 0.30, lbl, font=F_MONO, size=14, color=accent, bold=True)
-        add_textbox(sl, x, 5.04, w, 1.68, body, font=F_SANS, size=20, color=C_TEXT_PRIMARY, line_spacing=1.18)
+        add_textbox(
+            sl,
+            x,
+            5.04,
+            w,
+            1.68,
+            body,
+            font=F_SANS,
+            size=20,
+            color=C_TEXT_PRIMARY,
+            line_spacing=1.18,
+        )
 
     add_footer(sl, 2, 11, active_section=2)
     set_notes(
@@ -622,10 +763,34 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "03 · SOLUTION OVERVIEW & WORKFLOW", "Typed Inference DAG & Closed-Loop Controller", title_size=36)
+    add_header(
+        sl,
+        "03 · SOLUTION OVERVIEW & WORKFLOW",
+        "Typed Inference DAG & Closed-Loop Controller",
+        title_size=36,
+    )
 
-    def node_panel(x: float, y: float, w: float, h: float, tag: str, title: str, sub: str, acc: RGBColor, active_border: bool = False):
-        add_rect(sl, x, y, w, h, fill=C_BG_PANEL, line=acc if active_border else C_BORDER_STRONG, line_pt=1.5 if active_border else 1.0)
+    def node_panel(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        tag: str,
+        title: str,
+        sub: str,
+        acc: RGBColor,
+        active_border: bool = False,
+    ):
+        add_rect(
+            sl,
+            x,
+            y,
+            w,
+            h,
+            fill=C_BG_PANEL,
+            line=acc if active_border else C_BORDER_STRONG,
+            line_pt=1.5 if active_border else 1.0,
+        )
         add_rect(sl, x, y, w, 0.04, fill=acc, line=None)
         add_rich_lines(
             sl,
@@ -651,13 +816,25 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     _draw_arrow_h(sl, 7.31, y1 + h1 / 2, 7.65)
     node_panel(7.65, y1, 2.35, h1, "ESTIMATOR", "Complexity ML", "MiniLM+LogReg 6.2ms", C_AMBER)
     _draw_arrow_h(sl, 10.00, y1 + h1 / 2, 10.34, C_AMBER)
-    node_panel(10.34, y1, 2.44, h1, "PLANNER", "Pathway+LinUCB", "Select T0..T4 DAG", C_AMBER, active_border=True)
+    node_panel(
+        10.34,
+        y1,
+        2.44,
+        h1,
+        "PLANNER",
+        "Pathway+LinUCB",
+        "Select T0..T4 DAG",
+        C_AMBER,
+        active_border=True,
+    )
 
     bus_y = 2.74
     add_rect(sl, 12.10, y1 + h1, 0.03, bus_y - (y1 + h1), fill=C_AMBER, line=None)
     add_rect(sl, 2.30, bus_y, 9.83, 0.03, fill=C_AMBER, line=None)
     add_rect(sl, 2.30, bus_y, 0.03, 0.42, fill=C_AMBER, line=None)
-    tri = sl.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(2.255), Inches(3.09), Inches(0.12), Inches(0.11))
+    tri = sl.shapes.add_shape(
+        MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(2.255), Inches(3.09), Inches(0.12), Inches(0.11)
+    )
     tri.rotation = 180
     tri.fill.solid()
     tri.fill.fore_color.rgb = C_AMBER
@@ -665,11 +842,39 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     tri.shadow.inherit = False
 
     y2, h2 = 3.22, 1.38
-    node_panel(0.55, y2, 3.55, h2, "ASYNC DAG EXECUTOR", "retrieve | tool -> LLM tiers -> V", "FAISS + AST calc + T1..T3 + Verifier", C_TEAL)
+    node_panel(
+        0.55,
+        y2,
+        3.55,
+        h2,
+        "ASYNC DAG EXECUTOR",
+        "retrieve | tool -> LLM tiers -> V",
+        "FAISS + AST calc + T1..T3 + Verifier",
+        C_TEAL,
+    )
     _draw_arrow_h(sl, 4.10, y2 + h2 / 2, 4.46, C_TEAL)
-    node_panel(4.46, y2, 2.55, h2, "CONFIDENCE", "Platt + Isotonic", "6 signals; 0.84 cap", C_TEXT_SECONDARY)
+    node_panel(
+        4.46,
+        y2,
+        2.55,
+        h2,
+        "CONFIDENCE",
+        "Platt + Isotonic",
+        "7 signals (norm.); 0.84 cap",
+        C_TEXT_SECONDARY,
+    )
     _draw_arrow_h(sl, 7.01, y2 + h2 / 2, 7.37)
-    node_panel(7.37, y2, 2.68, h2, "VOC CONTROLLER", "Stop/Escalate/Abstain", "conf vs thresh[risk]", C_RISK, active_border=True)
+    node_panel(
+        7.37,
+        y2,
+        2.68,
+        h2,
+        "VOC CONTROLLER",
+        "Stop/Escalate/Abstain",
+        "conf vs thresh[risk]",
+        C_RISK,
+        active_border=True,
+    )
     _draw_arrow_h(sl, 10.05, y2 + h2 / 2, 10.41, C_TEAL)
     node_panel(10.41, y2, 2.37, h2, "RECEIPT", "RouteReceipt + DB", "Owner SQLite trace", C_TEAL)
 
@@ -677,12 +882,30 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     add_rect(sl, 8.70, esc_y, 0.03, y2 - esc_y, fill=C_RISK, line=None)
     add_rect(sl, 8.70, esc_y, 2.30, 0.03, fill=C_RISK, line=None)
     add_rect(sl, 10.97, y1 + h1 + 0.08, 0.03, esc_y - (y1 + h1 + 0.08), fill=C_RISK, line=None)
-    tri_esc = sl.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(10.925), Inches(y1 + h1 + 0.01), Inches(0.12), Inches(0.11))
+    tri_esc = sl.shapes.add_shape(
+        MSO_SHAPE.ISOSCELES_TRIANGLE,
+        Inches(10.925),
+        Inches(y1 + h1 + 0.01),
+        Inches(0.12),
+        Inches(0.11),
+    )
     tri_esc.fill.solid()
     tri_esc.fill.fore_color.rgb = C_RISK
     tri_esc.line.fill.background()
     tri_esc.shadow.inherit = False
-    add_textbox(sl, 5.65, 2.86, 2.95, 0.28, "Escalate T(i) -> T(i+1)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True, align=PP_ALIGN.RIGHT)
+    add_textbox(
+        sl,
+        5.65,
+        2.86,
+        2.95,
+        0.28,
+        "Escalate T(i) -> T(i+1)",
+        font=F_MONO,
+        size=14,
+        color=C_RISK_TEXT,
+        bold=True,
+        align=PP_ALIGN.RIGHT,
+    )
 
     fb_y = 4.92
     add_rect(sl, 12.15, y2 + h2, 0.03, fb_y - (y2 + h2), fill=C_AMBER, line=None)
@@ -706,22 +929,49 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
     mod = data["receipts"]["mod_esc"]
     hr = data["receipts"]["high_risk"]
     examples = [
-        (0.55, C_TEAL, 'EASY #42 · "Say hi"', f'T1_small -> {easy["latency_ms"]:.0f} ms · ${easy["shadow_cost"]:.5f} · 83%'),
-        (4.65, C_AMBER, 'MOD+ESC #30 · "Pulp Fiction"', f'ret->T2->T3->T4+V -> {mod["latency_ms"]:.0f} ms · ${mod["shadow_cost"]:.5f} · 99%'),
-        (8.85, C_RISK, 'HIGH-RISK #38 · "Chest pain"', f'T3 -> Verify(V) -> {hr["latency_ms"]:.0f} ms · ${hr["shadow_cost"]:.5f} · 99%'),
+        (
+            0.55,
+            C_TEAL,
+            'EASY #42 · "Say hi"',
+            f"T1_small -> {easy['latency_ms']:.0f} ms · ${easy['shadow_cost']:.5f} · 83%",
+        ),
+        (
+            4.65,
+            C_AMBER,
+            'MOD+ESC #30 · "Pulp Fiction"',
+            f"ret->T2->T3->T4+V -> {mod['latency_ms']:.0f} ms · ${mod['shadow_cost']:.5f} · 99%",
+        ),
+        (
+            8.85,
+            C_RISK,
+            'HIGH-RISK #38 · "Chest pain"',
+            f"T3 -> Verify(V) -> {hr['latency_ms']:.0f} ms · ${hr['shadow_cost']:.5f} · 99%",
+        ),
     ]
     for x, acc, hdr, stats in examples:
         add_line_rule(sl, x, 5.36, 3.88, acc, height=0.025)
         add_textbox(sl, x, 5.44, 3.88, 0.30, hdr, font=F_MONO, size=14, color=acc, bold=True)
-        add_textbox(sl, x, 5.78, 3.88, 0.90, stats, font=F_MONO, size=15, color=C_TEXT_PRIMARY, line_spacing=1.18)
+        add_textbox(
+            sl,
+            x,
+            5.78,
+            3.88,
+            0.90,
+            stats,
+            font=F_MONO,
+            size=15,
+            color=C_TEXT_PRIMARY,
+            line_spacing=1.18,
+        )
 
     add_footer(sl, 3, 11, active_section=3)
     set_notes(
         sl,
         "Slide 3 presents the complete native editable system architecture. Requests enter ingress guards, PII Shield, and caller-isolated Semantic Cache. On a cache miss, "
         "ComplexityEstimator predicts difficulty, risk, retrieval, and tool probabilities in 6.2 ms median, PathwayPlanner + LinUCB dispatches typed DAGs to Async DAGExecutor "
-        "(supporting FAISS retrieval, AST tool evaluation, tiered LLMs, self-consistency, and cross-family verification), Platt+Isotonic calibrates confidence, and the VoC controller "
-        "decides whether to stop, escalate, or abstain on high risk. Three real SQLite traces illustrate T1_small ($0.00001), multi-hop escalation ($0.00280), and T3+Verify ($0.00239).",
+        "(supporting FAISS retrieval, AST tool evaluation, tiered LLMs, self-consistency, and cross-family verification), Platt+Isotonic calibrates confidence across 7 runtime signals "
+        "(weights normalized dynamically by active weight sum; unverified raw score capped at 0.84), and the VoC controller decides whether to stop, escalate, or abstain on high risk. "
+        "Three real SQLite traces illustrate T1_small ($0.00001), multi-hop escalation ($0.00280), and T3+Verify ($0.00239).",
     )
 
 
@@ -730,10 +980,26 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "03 · HACKATHON BUILD & KEY TECHNOLOGIES", "Modules Shipped & Verified Open-Source Stack", title_size=36)
+    add_header(
+        sl,
+        "03 · HACKATHON BUILD & KEY TECHNOLOGIES",
+        "Modules Shipped & Verified Open-Source Stack",
+        title_size=36,
+    )
 
     add_line_rule(sl, 0.55, 1.40, 5.95, C_AMBER, height=0.025)
-    add_textbox(sl, 0.55, 1.50, 5.95, 0.30, "BUILT IN REPOSITORY (MODULES & TESTS)", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
+    add_textbox(
+        sl,
+        0.55,
+        1.50,
+        5.95,
+        0.30,
+        "BUILT IN REPOSITORY (MODULES & TESTS)",
+        font=F_MONO,
+        size=14,
+        color=C_AMBER_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         0.55,
@@ -741,17 +1007,40 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         5.95,
         2.75,
         [
-            [("core/  ", F_MONO, 15, C_AMBER_TEXT, True), ("estimator, planner, executor, bandit, pii", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("nodes/ ", F_MONO, 15, C_TEAL_TEXT, True), ("AST calc, FAISS RAG, LLM, cross-verify", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("api/   ", F_MONO, 15, C_RISK_TEXT, True), ("/v1, /route, SSE, /upload, SQLite IDOR", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("ui+qa/ ", F_MONO, 15, C_TEXT_SECONDARY, True), ("6-tab React UI, 82 pytest (91.1% cov)", F_SANS, 20, C_TEXT_PRIMARY, False)],
+            [
+                ("core/  ", F_MONO, 15, C_AMBER_TEXT, True),
+                ("estimator, planner, executor, bandit, pii", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("nodes/ ", F_MONO, 15, C_TEAL_TEXT, True),
+                ("AST calc, FAISS RAG, LLM, cross-verify", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("api/   ", F_MONO, 15, C_RISK_TEXT, True),
+                ("/v1, /route, SSE, /upload, SQLite IDOR", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("ui+qa/ ", F_MONO, 15, C_TEXT_SECONDARY, True),
+                ("6-tab React UI, 83 pytest (91.1% cov)", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
         ],
         space_after_pt=6.0,
         line_spacing=1.08,
     )
 
     add_line_rule(sl, 6.80, 1.40, 5.98, C_TEAL, height=0.025)
-    add_textbox(sl, 6.80, 1.50, 5.98, 0.30, "THIRD-PARTY / OPEN-SOURCE (ONLY WHAT RUNS)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
+    add_textbox(
+        sl,
+        6.80,
+        1.50,
+        5.98,
+        0.30,
+        "THIRD-PARTY / OPEN-SOURCE (ONLY WHAT RUNS)",
+        font=F_MONO,
+        size=14,
+        color=C_TEAL_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         6.80,
@@ -759,15 +1048,28 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         5.98,
         2.75,
         [
-            [("API:  ", F_MONO, 15, C_TEAL_TEXT, True), ("Python 3.12, FastAPI, Pydantic v2, aiosqlite", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("ML:   ", F_MONO, 15, C_AMBER_TEXT, True), ("FastEmbed MiniLM, FAISS, sklearn, LightGBM", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("UI:   ", F_MONO, 15, C_TEXT_SECONDARY, True), ("React 18, TypeScript, Vite 5, Recharts", F_SANS, 20, C_TEXT_PRIMARY, False)],
-            [("APIs: ", F_MONO, 15, C_RISK_TEXT, True), ("Google AI, Groq (+Whisper), OpenRouter", F_SANS, 20, C_TEXT_PRIMARY, False)],
+            [
+                ("API:  ", F_MONO, 15, C_TEAL_TEXT, True),
+                ("Python 3.12, FastAPI, Pydantic v2, aiosqlite", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("ML:   ", F_MONO, 15, C_AMBER_TEXT, True),
+                ("FastEmbed MiniLM, FAISS, sklearn, LightGBM", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("UI:   ", F_MONO, 15, C_TEXT_SECONDARY, True),
+                ("React 18, TypeScript, Vite 5, Recharts", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("APIs: ", F_MONO, 15, C_RISK_TEXT, True),
+                ("Google AI, Groq (+Whisper), OpenRouter", F_SANS, 20, C_TEXT_PRIMARY, False),
+            ],
         ],
         space_after_pt=6.0,
         line_spacing=1.08,
     )
 
+    vals_str = ", ".join(str(v) for v in data["commits_vals"])
     add_framed_image(
         sl,
         CHARTS_DIR / "commits_dec1_6.png",
@@ -775,7 +1077,11 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         4.74,
         12.23,
         1.50,
-        alt_text="Bar chart of git commits from December 1 to December 6 showing 32 commits in that window (2, 3, 0, 3, 16, 8) and 37 total commits including Nov 27 baseline.",
+        alt_text=(
+            f"Bar chart of git commits from December 1 to December 6 showing "
+            f"{data['commits_dec1_6']} commits in that window ({vals_str}) and "
+            f"{data['commits_total']} total commits including Nov 27 baseline."
+        ),
         border=C_BORDER_HAIR,
     )
     add_textbox(
@@ -793,8 +1099,8 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 4, 11, active_section=3)
     set_notes(
         sl,
-        f"Slide 4 breaks down the modules shipped during December 1-6 ({data['commits_dec1_6']} commits in the window; {data['commits_total']} total including Nov 27 baseline) "
-        "and the strictly verified third-party dependencies. Choosing FastEmbed ONNX and FAISS-cpu avoids PyTorch bloat so CPU inference remains fast, supported by 82 pytest tests at 91.10% "
+        f"Slide 4 breaks down the modules shipped during December 1-6 ({data['commits_dec1_6']} commits in the window: {vals_str}; {data['commits_total']} total including Nov 27 baseline) "
+        "and the strictly verified third-party dependencies. Choosing FastEmbed ONNX and FAISS-cpu avoids PyTorch bloat so CPU inference remains fast, supported by 83 pytest tests at 91.05% "
         "core coverage and 2 vitest tests. All AI coding assistance via Antigravity is explicitly disclosed.",
     )
 
@@ -804,36 +1110,93 @@ def build_s5(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "04 · TRACK-SPECIFIC (AI) APPROACH", "Six Wired AI Components, All Tested", title_size=36)
+    add_header(
+        sl,
+        "04 · TRACK-SPECIFIC (AI) APPROACH",
+        "Six Wired AI Components, All Tested",
+        title_size=36,
+    )
 
-    tbl = sl.shapes.add_table(7, 4, Inches(0.55), Inches(1.44), Inches(12.23), Inches(4.72)).table
+    tbl = sl.shapes.add_table(7, 4, Inches(0.55), Inches(1.36), Inches(12.23), Inches(4.36)).table
     for idx, w in enumerate([2.55, 3.00, 3.20, 3.48]):
         tbl.columns[idx].width = Inches(w)
 
     for c, h in enumerate(["Component", "AI Technique", "Model / Library", "Runtime Role"]):
-        style_table_cell(tbl.cell(0, c), h, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True, fill=C_BG_INSET)
+        style_table_cell(
+            tbl.cell(0, c), h, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True, fill=C_BG_INSET
+        )
+        tbl.cell(0, c).margin_top = Inches(0.02)
+        tbl.cell(0, c).margin_bottom = Inches(0.02)
 
     rows = [
-        ("Complexity Estimator", "Embeddings + LogReg", "all-MiniLM-L6-v2 + sklearn (399-d)", "Predicts T0-T4 probs, diff & risk (~6.2 ms)"),
-        ("RAG Retrieval (RAG)", "Dense cosine vector search", "FAISS IndexFlatIP + FastEmbed", "Top-k=3 chunks over 992 passages (lexical fallback)"),
-        ("Pathway Bandit (RL)", "Disjoint LinUCB contextual", "Custom NumPy (7-dim, alpha=0.8)", "Adapts template choice from cost, latency & feedback"),
-        ("Confidence Calibrator", "Platt + Isotonic scaling", "sklearn Logistic + Isotonic", "Maps weighted signals (0.84 cap) to [0.01, 0.99]"),
-        ("Cross-Family Verifier", "Cross-family LLM critique", "Tier V != answerer family", "Audits high-risk T3/T4 drafts; drives escalate/abstain"),
-        ("Upload OCR / STT*", "Local OCR & Speech API", "RapidOCR (ONNX) / Whisper V3", "Upload-path only (/api/upload -> PII); no DAG Vision"),
+        (
+            "Complexity Estimator",
+            "Embeddings + LogReg",
+            "all-MiniLM-L6-v2 + sklearn (399-d)",
+            "Predicts T0-T4 probs, diff & risk (~6.2 ms)",
+        ),
+        (
+            "RAG Retrieval (RAG)",
+            "Dense cosine vector search",
+            "FAISS IndexFlatIP + FastEmbed",
+            "Top-k=3 chunks over 992 passages (lexical fallback)",
+        ),
+        (
+            "Pathway Bandit (RL)",
+            "Disjoint LinUCB contextual",
+            "Custom NumPy (7-dim, alpha=0.8)",
+            "Adapts template choice from cost, latency & feedback",
+        ),
+        (
+            "Confidence Calibrator",
+            "Platt + Isotonic scaling",
+            "sklearn Logistic + Isotonic",
+            "Normalizes 7 signals (0.84 cap) to [0.01, 0.99]",
+        ),
+        (
+            "Cross-Family Verifier",
+            "Cross-family LLM critique",
+            "Tier V != answerer family",
+            "Audits high-risk T3/T4 drafts; drives escalate/abstain",
+        ),
+        (
+            "Upload OCR / STT*",
+            "Local OCR & Speech API",
+            "RapidOCR (ONNX) / Whisper V3",
+            "Upload-path only (/api/upload -> PII); no DAG Vision",
+        ),
     ]
     for r_idx, row_vals in enumerate(rows, start=1):
         bg = C_BG_PANEL if r_idx % 2 == 1 else C_BG_INSET
         for c_idx, val in enumerate(row_vals):
-            col = C_TEAL_TEXT if (c_idx == 0 and r_idx in (1, 2, 4)) else (C_RISK_TEXT if r_idx == 5 and c_idx == 0 else (C_TEXT_MUTED if r_idx == 6 and c_idx in (0, 3) else C_TEXT_PRIMARY))
-            style_table_cell(tbl.cell(r_idx, c_idx), val, font=F_SANS if c_idx in (0, 1, 3) else F_MONO, size=16, color=col, bold=(c_idx == 0), fill=bg)
+            col = (
+                C_TEAL_TEXT
+                if (c_idx == 0 and r_idx in (1, 2, 4))
+                else (
+                    C_RISK_TEXT
+                    if r_idx == 5 and c_idx == 0
+                    else (C_TEXT_MUTED if r_idx == 6 and c_idx in (0, 3) else C_TEXT_PRIMARY)
+                )
+            )
+            style_table_cell(
+                tbl.cell(r_idx, c_idx),
+                val,
+                font=F_SANS if c_idx in (0, 1, 3) else F_MONO,
+                size=16,
+                color=col,
+                bold=(c_idx == 0),
+                fill=bg,
+            )
+            tbl.cell(r_idx, c_idx).margin_top = Inches(0.02)
+            tbl.cell(r_idx, c_idx).margin_bottom = Inches(0.02)
     apply_cell_borders(tbl)
 
     add_textbox(
         sl,
         0.55,
-        6.30,
+        6.28,
         12.23,
-        0.38,
+        0.42,
         "*Upload-path only: OCR/STT extracts redacted text before routing; NodeType.VISION_LLM inside DAG templates is not implemented.",
         font=F_MONO,
         size=14,
@@ -853,7 +1216,12 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "05 · EMPIRICAL IMPACT & PRIOR ART", "B6 Matches B3 Accuracy at -43.5% Cost", title_size=36)
+    add_header(
+        sl,
+        "05 · EMPIRICAL IMPACT & PRIOR ART",
+        "B6 Matches B3 Accuracy at -43.5% Cost",
+        title_size=36,
+    )
 
     add_framed_image(
         sl,
@@ -877,15 +1245,32 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
         [
             [("86.67% vs 86.67%", F_MONO, 24, C_AMBER_TEXT, True)],
             [("Matched acc (0/30 diff; 1 vs 4 err)", F_SANS, 16, C_TEXT_PRIMARY, False)],
-            [("-43.5% cost  ", F_MONO, 18, C_TEAL_TEXT, True), ("[26.8, 65.8%]", F_MONO, 14, C_TEXT_SECONDARY, False)],
-            [("-51.4% p50   ", F_MONO, 18, C_TEAL_TEXT, True), ("[19.6, 81.0%]", F_MONO, 14, C_TEXT_SECONDARY, False)],
+            [
+                ("-43.5% cost  ", F_MONO, 18, C_TEAL_TEXT, True),
+                ("[26.8, 65.8%]", F_MONO, 14, C_TEXT_SECONDARY, False),
+            ],
+            [
+                ("-51.4% p50   ", F_MONO, 18, C_TEAL_TEXT, True),
+                ("[19.6, 81.0%]", F_MONO, 14, C_TEXT_SECONDARY, False),
+            ],
         ],
         space_after_pt=5.0,
         line_spacing=1.12,
     )
 
     add_line_rule(sl, x_r, 3.52, w_r, C_RISK, height=0.025)
-    add_textbox(sl, x_r, 3.60, w_r, 0.28, "HONEST CAVEATS (COMMIT 6b2c8a5)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True)
+    add_textbox(
+        sl,
+        x_r,
+        3.60,
+        w_r,
+        0.28,
+        "HONEST CAVEATS (COMMIT 6b2c8a5)",
+        font=F_MONO,
+        size=14,
+        color=C_RISK_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         x_r,
@@ -893,9 +1278,36 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
         w_r,
         1.95,
         [
-            [("- N=30 test set: ", F_SANS, 15, C_TEXT_PRIMARY, True), ("95% accuracy CIs overlap (70-96.7%); B1 ($0.07/1k) strong on easy queries.", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("- Shadow cost: ", F_SANS, 15, C_TEXT_PRIMARY, True), ("public list-price estimate ($0 free-tier inference).", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("- Calibration: ", F_SANS, 15, C_TEXT_PRIMARY, True), ("B6 ECE 0.128 > 0.08 target (B5 achieves 0.064).", F_SANS, 15, C_TEXT_SECONDARY, False)],
+            [
+                ("- N=30 test set: ", F_SANS, 15, C_TEXT_PRIMARY, True),
+                (
+                    "95% accuracy CIs overlap (70-96.7%); B1 ($0.07/1k) strong on easy queries.",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
+            [
+                ("- Shadow cost: ", F_SANS, 15, C_TEXT_PRIMARY, True),
+                (
+                    "public list-price estimate ($0 free-tier inference).",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
+            [
+                ("- Calibration: ", F_SANS, 15, C_TEXT_PRIMARY, True),
+                (
+                    "B6 ECE 0.128 > 0.08 target (B5 achieves 0.064).",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
         ],
         space_after_pt=4.0,
         line_spacing=1.08,
@@ -909,7 +1321,23 @@ def build_s6(prs: Presentation, data: dict[str, Any]) -> None:
         11.93,
         0.66,
         [
-            [("PRIOR ART: ", F_MONO, 14, C_AMBER_TEXT, True), ("RouteLLM, Not Diamond, OpenRouter Auto, Martian & cloud routers pick one model. ", F_SANS, 15, C_TEXT_SECONDARY, False), ("NeuroRoute plans the full pathway (model, RAG, AST tool, cross-family verify, budget, VoC escalate/abstain) on calibrated confidence.", F_SANS, 15, C_TEXT_PRIMARY, True)],
+            [
+                ("PRIOR ART: ", F_MONO, 14, C_AMBER_TEXT, True),
+                (
+                    "RouteLLM, Not Diamond, OpenRouter Auto, Martian & cloud routers pick one model. ",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+                (
+                    "NeuroRoute plans the full pathway (model, RAG, AST tool, cross-family verify, budget, VoC escalate/abstain) on calibrated confidence.",
+                    F_SANS,
+                    15,
+                    C_TEXT_PRIMARY,
+                    True,
+                ),
+            ],
         ],
         valign=MSO_ANCHOR.MIDDLE,
         line_spacing=1.10,
@@ -929,7 +1357,12 @@ def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "05 · DEMO FLOW (WHAT THE JURY SHOULD NOTICE)", "Three Core Demo Captures & Six Video Beats", title_size=36)
+    add_header(
+        sl,
+        "05 · DEMO FLOW (WHAT THE JURY SHOULD NOTICE)",
+        "Three Core Demo Captures & Six Video Beats",
+        title_size=36,
+    )
 
     # Three large readable 16:10 screenshots matching video flow cleanly
     shots = [
@@ -955,25 +1388,46 @@ def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
             C_AMBER_TEXT,
         ),
     ]
-    w_box, h_img = 3.92, 2.34
-    xs = [0.55, 4.71, 8.87]
+    w_box, h_img = 4.01, 2.52
+    xs = [0.55, 4.66, 8.77]
     for idx, (title, img_p, cap, alt_txt, acc) in enumerate(shots):
         bx = xs[idx]
-        add_textbox(sl, bx, 1.40, w_box, 0.28, title, font=F_MONO, size=15, color=acc, bold=True)
-        add_framed_image(sl, img_p, bx, 1.72, w_box, h_img, alt_text=alt_txt, border=C_BORDER_STRONG)
-        add_textbox(sl, bx, 1.72 + h_img + 0.10, w_box, 0.72, cap, font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.16)
+        add_textbox(sl, bx, 1.32, w_box, 0.28, title, font=F_MONO, size=15, color=acc, bold=True)
+        _, dy, _, dh = add_framed_image(
+            sl, img_p, bx, 1.62, w_box, h_img, alt_text=alt_txt, border=C_BORDER_STRONG
+        )
+        add_textbox(
+            sl,
+            bx,
+            dy + dh + 0.10,
+            w_box,
+            0.62,
+            cap,
+            font=F_MONO,
+            size=14,
+            color=C_TEXT_PRIMARY,
+            line_spacing=1.15,
+        )
 
     # Bottom clean text strip preserving exact 6-beat demo video sequence
-    add_rect(sl, 0.55, 5.26, 12.23, 1.24, fill=C_BG_PANEL, line=C_BORDER_STRONG, line_pt=1.0)
-    add_rect(sl, 0.55, 5.26, 0.06, 1.24, fill=C_AMBER, line=None)
+    add_rect(sl, 0.55, 5.04, 12.23, 1.46, fill=C_BG_PANEL, line=C_BORDER_STRONG, line_pt=1.0)
+    add_rect(sl, 0.55, 5.04, 0.06, 1.46, fill=C_AMBER, line=None)
     add_rich_lines(
         sl,
         0.78,
-        5.34,
+        5.12,
         11.82,
-        1.08,
+        1.30,
         [
-            [("EXACT DEMO VIDEO ORDER (DOCS/DEMO_SCRIPT.MD · 3 MIN)", F_MONO, 14, C_AMBER_TEXT, True)],
+            [
+                (
+                    "EXACT DEMO VIDEO ORDER (DOCS/DEMO_SCRIPT.MD · 3 MIN)",
+                    F_MONO,
+                    14,
+                    C_AMBER_TEXT,
+                    True,
+                )
+            ],
             [
                 (
                     "01 Easy (above)  ·  02 Moderate RAG (T2 VCU multi-hop)  ·  03 High-Risk T3+V (above)\n04 Arena Race (above)  ·  05 Benchmark Lab (Pareto + CIs)  ·  06 Self-Optimize (drift + LinUCB)",
@@ -1004,13 +1458,41 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "AI CHECKLIST 1/3 · MODELS, DATASETS & TRAINING", "Models, Splits & Measured CPU Training", title_size=36)
+    add_header(
+        sl,
+        "AI CHECKLIST 1/3 · MODELS, DATASETS & TRAINING",
+        "Models, Splits & Measured CPU Training",
+        title_size=36,
+    )
 
-    add_textbox(sl, 0.55, 1.34, 6.45, 0.28, "MODELS & PROVIDERS (TIERS.YAML · $0 FREE TIERS)", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
+    add_textbox(
+        sl,
+        0.55,
+        1.34,
+        6.45,
+        0.28,
+        "MODELS & PROVIDERS (TIERS.YAML · $0 FREE TIERS)",
+        font=F_MONO,
+        size=14,
+        color=C_AMBER_TEXT,
+        bold=True,
+    )
     t1 = sl.shapes.add_table(6, 3, Inches(0.55), Inches(1.64), Inches(6.50), Inches(2.40)).table
-    t1.columns[0].width, t1.columns[1].width, t1.columns[2].width = Inches(0.72), Inches(4.12), Inches(1.66)
+    t1.columns[0].width, t1.columns[1].width, t1.columns[2].width = (
+        Inches(0.72),
+        Inches(4.12),
+        Inches(1.66),
+    )
     for c, h in enumerate(["Tier", "Models (tiers.yaml)", "Shadow $/1M"]):
-        style_table_cell(t1.cell(0, c), h, font=F_MONO, size=14, color=C_TEXT_SECONDARY, bold=True, fill=C_BG_INSET)
+        style_table_cell(
+            t1.cell(0, c),
+            h,
+            font=F_MONO,
+            size=14,
+            color=C_TEXT_SECONDARY,
+            bold=True,
+            fill=C_BG_INSET,
+        )
     t_rows = [
         ("T0", "local: Semantic Cache + AST Calc", "$0.00"),
         ("T1", "gemini-3.5-flash-lite | gpt-oss-20b", "$0.075 / $0.30"),
@@ -1020,16 +1502,47 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     ]
     for r, rv in enumerate(t_rows, start=1):
         for c, v in enumerate(rv):
-            style_table_cell(t1.cell(r, c), v, font=F_MONO, size=14, color=C_AMBER_TEXT if c == 0 else C_TEXT_PRIMARY, bold=(c == 0), fill=C_BG_PANEL)
+            style_table_cell(
+                t1.cell(r, c),
+                v,
+                font=F_MONO,
+                size=14,
+                color=C_AMBER_TEXT if c == 0 else C_TEXT_PRIMARY,
+                bold=(c == 0),
+                fill=C_BG_PANEL,
+            )
             t1.cell(r, c).margin_top = Inches(0.025)
             t1.cell(r, c).margin_bottom = Inches(0.025)
     apply_cell_borders(t1)
 
-    add_textbox(sl, 7.25, 1.34, 5.53, 0.28, "DATASETS (280 TRAIN / 140 VAL / 140 TEST)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
+    add_textbox(
+        sl,
+        7.25,
+        1.34,
+        5.53,
+        0.28,
+        "DATASETS (280 TRAIN / 140 VAL / 140 TEST)",
+        font=F_MONO,
+        size=14,
+        color=C_TEAL_TEXT,
+        bold=True,
+    )
     t2 = sl.shapes.add_table(7, 3, Inches(7.25), Inches(1.64), Inches(5.53), Inches(2.40)).table
-    t2.columns[0].width, t2.columns[1].width, t2.columns[2].width = Inches(2.05), Inches(1.68), Inches(1.80)
+    t2.columns[0].width, t2.columns[1].width, t2.columns[2].width = (
+        Inches(2.05),
+        Inches(1.68),
+        Inches(1.80),
+    )
     for c, h in enumerate(["Dataset", "Licence", "Tr / Va / Te"]):
-        style_table_cell(t2.cell(0, c), h, font=F_MONO, size=14, color=C_TEXT_SECONDARY, bold=True, fill=C_BG_INSET)
+        style_table_cell(
+            t2.cell(0, c),
+            h,
+            font=F_MONO,
+            size=14,
+            color=C_TEXT_SECONDARY,
+            bold=True,
+            fill=C_BG_INSET,
+        )
     d_rows = [
         ("GSM8K (HF)", "MIT", "100 / 50 / 50"),
         ("ARC-Challenge", "CC BY-SA 4.0", "60 / 30 / 30"),
@@ -1040,7 +1553,14 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     ]
     for r, rv in enumerate(d_rows, start=1):
         for c, v in enumerate(rv):
-            style_table_cell(t2.cell(r, c), v, font=F_SANS if c == 0 else F_MONO, size=14, color=C_TEXT_PRIMARY, fill=C_BG_PANEL)
+            style_table_cell(
+                t2.cell(r, c),
+                v,
+                font=F_SANS if c == 0 else F_MONO,
+                size=14,
+                color=C_TEXT_PRIMARY,
+                fill=C_BG_PANEL,
+            )
             t2.cell(r, c).margin_top = Inches(0.025)
             t2.cell(r, c).margin_bottom = Inches(0.025)
     apply_cell_borders(t2)
@@ -1072,7 +1592,9 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     for x, w, acc, hdr, txt in bottom_cols:
         add_line_rule(sl, x, 4.86, w, acc, height=0.025)
         add_textbox(sl, x, 4.94, w, 0.26, hdr, font=F_MONO, size=14, color=acc, bold=True)
-        add_textbox(sl, x, 5.24, w, 1.54, txt, font=F_SANS, size=15, color=C_TEXT_PRIMARY, line_spacing=1.14)
+        add_textbox(
+            sl, x, 5.24, w, 1.54, txt, font=F_SANS, size=15, color=C_TEXT_PRIMARY, line_spacing=1.14
+        )
 
     add_footer(sl, 8, 11, active_section=None)
     set_notes(
@@ -1088,25 +1610,84 @@ def build_s9(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "AI CHECKLIST 2/3 · TOKEN USAGE & END-TO-END LATENCY", "Real Receipt Token Budgets & B1\u2013B6 Latency", title_size=36)
+    add_header(
+        sl,
+        "AI CHECKLIST 2/3 · TOKEN USAGE & END-TO-END LATENCY",
+        "Real Receipt Token Budgets & B1\u2013B6 Latency",
+        title_size=36,
+    )
 
     e, m, h = data["receipts"]["easy"], data["receipts"]["mod_esc"], data["receipts"]["high_risk"]
     tbl = sl.shapes.add_table(4, 6, Inches(0.55), Inches(1.40), Inches(12.23), Inches(2.20)).table
     for i, w in enumerate([3.05, 2.95, 1.85, 1.50, 1.38, 1.50]):
         tbl.columns[i].width = Inches(w)
 
-    for c, hdr in enumerate(["Scenario (Real DB Receipt)", "Executed Nodes", "Tokens In / Out", "Shadow Cost", "Latency", "Confidence"]):
-        style_table_cell(tbl.cell(0, c), hdr, font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True, fill=C_BG_INSET)
+    for c, hdr in enumerate(
+        [
+            "Scenario (Real DB Receipt)",
+            "Executed Nodes",
+            "Tokens In / Out",
+            "Shadow Cost",
+            "Latency",
+            "Confidence",
+        ]
+    ):
+        style_table_cell(
+            tbl.cell(0, c),
+            hdr,
+            font=F_MONO,
+            size=14,
+            color=C_AMBER_TEXT,
+            bold=True,
+            fill=C_BG_INSET,
+        )
 
     trows = [
-        (f'Easy (#42): "{e["query"]}"', "1 node: llm_t1 (flash-lite)", f"{e['tokens_in']} / {e['tokens_out']} ({e['tokens_in']+e['tokens_out']})", f"${e['shadow_cost']:.5f}", f"{e['latency_ms']:.0f} ms", f"{e['confidence_final']*100:.1f}%"),
-        ('Mod+Esc (#30): "Who directed Pulp Fiction?"', "8 runs: ret->T2->T3->sc+V", f"{m['tokens_in']} / {m['tokens_out']} ({m['tokens_in']+m['tokens_out']})", f"${m['shadow_cost']:.5f}", f"{m['latency_ms']:.0f} ms", f"{m['confidence_final']*100:.1f}%"),
-        ('High-Risk (#38): "Crushing chest pain..."', "2 nodes: llm_t3 -> ver_1", f"{h['tokens_in']} / {h['tokens_out']} ({h['tokens_in']+h['tokens_out']})", f"${h['shadow_cost']:.5f}", f"{h['latency_ms']:.0f} ms", f"{h['confidence_final']*100:.1f}%"),
+        (
+            f'Easy (#42): "{e["query"]}"',
+            "1 node: llm_t1 (flash-lite)",
+            f"{e['tokens_in']} / {e['tokens_out']} ({e['tokens_in'] + e['tokens_out']})",
+            f"${e['shadow_cost']:.5f}",
+            f"{e['latency_ms']:.0f} ms",
+            f"{e['confidence_final'] * 100:.1f}%",
+        ),
+        (
+            'Mod+Esc (#30): "Who directed Pulp Fiction?"',
+            "8 runs: ret->T2->T3->sc+V",
+            f"{m['tokens_in']} / {m['tokens_out']} ({m['tokens_in'] + m['tokens_out']})",
+            f"${m['shadow_cost']:.5f}",
+            f"{m['latency_ms']:.0f} ms",
+            f"{m['confidence_final'] * 100:.1f}%",
+        ),
+        (
+            'High-Risk (#38): "Crushing chest pain..."',
+            "2 nodes: llm_t3 -> ver_1",
+            f"{h['tokens_in']} / {h['tokens_out']} ({h['tokens_in'] + h['tokens_out']})",
+            f"${h['shadow_cost']:.5f}",
+            f"{h['latency_ms']:.0f} ms",
+            f"{h['confidence_final'] * 100:.1f}%",
+        ),
     ]
     for r, rv in enumerate(trows, start=1):
         for c, v in enumerate(rv):
-            col = C_TEAL_TEXT if (r == 1 and c == 3) else (C_AMBER_TEXT if (r == 2 and c == 2) else (C_RISK_TEXT if (r == 3 and c == 5) else C_TEXT_PRIMARY))
-            style_table_cell(tbl.cell(r, c), v, font=F_SANS if c == 0 else F_MONO, size=15, color=col, bold=(c == 2), fill=C_BG_PANEL)
+            col = (
+                C_TEAL_TEXT
+                if (r == 1 and c == 3)
+                else (
+                    C_AMBER_TEXT
+                    if (r == 2 and c == 2)
+                    else (C_RISK_TEXT if (r == 3 and c == 5) else C_TEXT_PRIMARY)
+                )
+            )
+            style_table_cell(
+                tbl.cell(r, c),
+                v,
+                font=F_SANS if c == 0 else F_MONO,
+                size=15,
+                color=col,
+                bold=(c == 2),
+                fill=C_BG_PANEL,
+            )
     apply_cell_borders(tbl)
 
     add_framed_image(
@@ -1134,12 +1715,28 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "AI CHECKLIST 3/3 · RAG, BANDIT & UPLOAD", "Vector Index, Escalation Rules & Upload Pipeline", title_size=36)
+    add_header(
+        sl,
+        "AI CHECKLIST 3/3 · RAG, BANDIT & UPLOAD",
+        "Vector Index, Escalation Rules & Upload Pipeline",
+        title_size=36,
+    )
 
     # Top-left: Vector Store Block
     add_rect(sl, 0.55, 1.38, 7.90, 2.18, fill=C_BG_PANEL, line=C_BORDER_STRONG, line_pt=1.0)
     add_rect(sl, 0.55, 1.38, 0.06, 2.18, fill=C_TEAL, line=None)
-    add_textbox(sl, 0.78, 1.46, 7.50, 0.28, "EMBEDDING & FAISS VECTOR STORE (LOCAL CPU ONNX)", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
+    add_textbox(
+        sl,
+        0.78,
+        1.46,
+        7.50,
+        0.28,
+        "EMBEDDING & FAISS VECTOR STORE (LOCAL CPU ONNX)",
+        font=F_MONO,
+        size=14,
+        color=C_TEAL_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         0.78,
@@ -1147,16 +1744,45 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
         7.50,
         1.72,
         [
-            [("Model & Dim: ", F_MONO, 15, C_TEXT_MUTED, True), ("all-MiniLM-L6-v2 (FastEmbed ONNX) · 384-d L2-norm", F_SANS, 16, C_TEXT_PRIMARY, False)],
-            [("Index/Corpus: ", F_MONO, 15, C_TEXT_MUTED, True), (f"FAISS IndexFlatIP over {data['corpus_count']} HotpotQA chunks (med 81 words)", F_SANS, 16, C_TEXT_PRIMARY, False)],
-            [("Retrieval:   ", F_MONO, 15, C_TEXT_MUTED, True), ("top_k=3; cached rag_vectors.npy; XML-escaped tags", F_SANS, 16, C_TEXT_PRIMARY, False)],
+            [
+                ("Model & Dim: ", F_MONO, 15, C_TEXT_MUTED, True),
+                (
+                    "all-MiniLM-L6-v2 (FastEmbed ONNX) · 384-d L2-norm",
+                    F_SANS,
+                    16,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
+            [
+                ("Index/Corpus: ", F_MONO, 15, C_TEXT_MUTED, True),
+                (
+                    f"FAISS IndexFlatIP over {data['corpus_count']} HotpotQA chunks (med 81 words)",
+                    F_SANS,
+                    16,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
+            [
+                ("Retrieval:   ", F_MONO, 15, C_TEXT_MUTED, True),
+                (
+                    "top_k=3; cached rag_vectors.npy; XML-escaped tags",
+                    F_SANS,
+                    16,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
         ],
         space_after_pt=6.0,
         line_spacing=1.12,
     )
 
     add_rect(sl, 4.48, 3.56, 0.03, 0.24, fill=C_TEAL, line=None)
-    tri_d = sl.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(4.435), Inches(3.74), Inches(0.12), Inches(0.11))
+    tri_d = sl.shapes.add_shape(
+        MSO_SHAPE.ISOSCELES_TRIANGLE, Inches(4.435), Inches(3.74), Inches(0.12), Inches(0.11)
+    )
     tri_d.rotation = 180
     tri_d.fill.solid()
     tri_d.fill.fore_color.rgb = C_TEAL
@@ -1166,28 +1792,87 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
     # Bottom-left: Confidence Calibration, VoC Escalation & LinUCB Bandit
     add_rect(sl, 0.55, 3.86, 7.90, 2.84, fill=C_BG_PANEL, line=C_AMBER, line_pt=1.2)
     add_rect(sl, 0.55, 3.86, 0.06, 2.84, fill=C_AMBER, line=None)
-    add_textbox(sl, 0.78, 3.94, 7.50, 0.28, "CONFIDENCE CALIBRATION, VOC ESCALATION & LINUCB BANDIT", font=F_MONO, size=14, color=C_AMBER_TEXT, bold=True)
+    add_textbox(
+        sl,
+        0.78,
+        3.94,
+        7.50,
+        0.28,
+        "CONFIDENCE CALIBRATION, VOC ESCALATION & LINUCB BANDIT",
+        font=F_MONO,
+        size=14,
+        color=C_AMBER_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         0.78,
         4.26,
         7.50,
-        2.35,
+        2.38,
         [
-            [("7 Signals: ", F_MONO, 15, C_AMBER_TEXT, True), ("verifier (.38), self_consist (.25), tool (.20), exec (.15), rag (.14), logprob (.12), cert (.03).", F_SANS, 15, C_TEXT_PRIMARY, False)],
-            [("Calibrate: ", F_MONO, 15, C_AMBER_TEXT, True), ("unverified cap 0.84 raw -> Platt + Isotonic -> [0.01, 0.99].", F_SANS, 15, C_TEXT_PRIMARY, False)],
-            [("VoC Gate:  ", F_MONO, 15, C_RISK_TEXT, True), ("conf < thresh[risk] escalates T0->T4 via voc_ratio; abstains on HIGH.", F_SANS, 15, C_TEXT_PRIMARY, False)],
-            [("LinUCB:    ", F_MONO, 15, C_TEAL_TEXT, True), ("alpha=0.8, 7-dim context; A += xx\u1d40, b += rx; bypassed on HIGH risk.", F_SANS, 15, C_TEXT_PRIMARY, False)],
+            [
+                ("7 Signals: ", F_MONO, 14, C_AMBER_TEXT, True),
+                (
+                    "verifier (.38), self_consist (.25), tool (.20), exec (.15), rag (.14), logprob (.12), cert (.03); raw weights (sum 1.27), divided by active weight sum.",
+                    F_SANS,
+                    14,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
+            [
+                ("Calibrate: ", F_MONO, 14, C_AMBER_TEXT, True),
+                (
+                    "unverified cap 0.84 raw -> Platt + Isotonic -> [0.01, 0.99].",
+                    F_SANS,
+                    14,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
+            [
+                ("VoC Gate:  ", F_MONO, 14, C_RISK_TEXT, True),
+                (
+                    "conf < thresh[risk] escalates T0->T4 via voc_ratio; abstains on HIGH.",
+                    F_SANS,
+                    14,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
+            [
+                ("LinUCB:    ", F_MONO, 14, C_TEAL_TEXT, True),
+                (
+                    "alpha=0.8, 7-dim context; A += xx\u1d40, b += rx; bypassed on HIGH risk.",
+                    F_SANS,
+                    14,
+                    C_TEXT_PRIMARY,
+                    False,
+                ),
+            ],
         ],
-        space_after_pt=6.0,
-        line_spacing=1.12,
+        space_after_pt=5.0,
+        line_spacing=1.10,
     )
 
     _draw_arrow_h(sl, 8.80, 5.25, 8.45, C_RISK, reverse=True)
 
     # Right sidebar: Trimmed copy with generous bottom clearance (zero overflow!)
     add_rect(sl, 8.80, 1.38, 3.98, 5.32, fill=C_BG_INSET, line=C_RISK, line_pt=1.2)
-    add_textbox(sl, 9.02, 1.48, 3.55, 0.48, "MULTIMODAL UPLOAD PATH\n(/API/UPLOAD PRE-ROUTE)", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True, line_spacing=1.10)
+    add_textbox(
+        sl,
+        9.02,
+        1.48,
+        3.55,
+        0.48,
+        "MULTIMODAL UPLOAD PATH\n(/API/UPLOAD PRE-ROUTE)",
+        font=F_MONO,
+        size=14,
+        color=C_RISK_TEXT,
+        bold=True,
+        line_spacing=1.10,
+    )
     add_line_rule(sl, 9.02, 2.02, 3.55, C_BORDER_HAIR)
     add_rich_lines(
         sl,
@@ -1196,9 +1881,36 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
         3.55,
         4.30,
         [
-            [("1. Sandbox Check\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("<= 5 MB; MIME allow-list + magic bytes (PNG/JPG/WEBP, WAV/MP3/OGG/WEBM).", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("2. Text Extraction\n", F_MONO, 15, C_TEXT_PRIMARY, True), ("Images: RapidOCR ONNX (CPU).\nAudio: Groq whisper-large-v3.", F_SANS, 15, C_TEXT_SECONDARY, False)],
-            [("3. PII & Scope Guard\n", F_MONO, 15, C_RISK_TEXT, True), ("PIIShield redacts before routing; temp file deleted. No VISION_LLM DAG.", F_SANS, 15, C_TEXT_SECONDARY, False)],
+            [
+                ("1. Sandbox Check\n", F_MONO, 15, C_TEXT_PRIMARY, True),
+                (
+                    "<= 5 MB; MIME allow-list + magic bytes (PNG/JPG/WEBP, WAV/MP3/OGG/WEBM).",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
+            [
+                ("2. Text Extraction\n", F_MONO, 15, C_TEXT_PRIMARY, True),
+                (
+                    "Images: RapidOCR ONNX (CPU).\nAudio: Groq whisper-large-v3.",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
+            [
+                ("3. PII & Scope Guard\n", F_MONO, 15, C_RISK_TEXT, True),
+                (
+                    "PIIShield redacts before routing; temp file deleted. No VISION_LLM DAG.",
+                    F_SANS,
+                    15,
+                    C_TEXT_SECONDARY,
+                    False,
+                ),
+            ],
         ],
         space_after_pt=9.0,
         line_spacing=1.12,
@@ -1208,9 +1920,10 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
     set_notes(
         sl,
         "Slide 10 covers items 9 and 10 of the AI Checklist: Embedding/Vector DB and RAG/Agent/Multimodal mechanics. FAISS IndexFlatIP stores 384-d normalized MiniLM vectors across 992 "
-        "HotpotQA corpus passages (median 81 words, top-k=3, XML-escaped context blocks with Jaccard fallback). Seven confidence signals calibrate via Platt + Isotonic regression to trigger "
-        "VoC escalation or abstention, while LinUCB (alpha=0.8, 7-d context) adapts outside high-risk gates. Uploads use /api/upload magic-byte sandboxing, RapidOCR, Whisper V3, and PIIShield "
-        "prior to routing; NodeType.VISION_LLM in-DAG is unimplemented.",
+        "HotpotQA corpus passages (median 81 words, top-k=3, XML-escaped context blocks with Jaccard fallback). Seven extracted runtime confidence signals in confidence.py use unnormalized raw "
+        "weights (verifier 0.38, self_consistency 0.25, tool_agreement 0.20, execution_health 0.15, retrieval_grounding 0.14, logprob_conf 0.12, router_certainty 0.03; sum 1.27) normalized dynamically "
+        "by dividing by the sum of active signal weights before Platt + Isotonic calibration and VoC escalation/abstention, while LinUCB (alpha=0.8, 7-d context) adapts outside high-risk gates. "
+        "Uploads use /api/upload magic-byte sandboxing, RapidOCR, Whisper V3, and PIIShield prior to routing; NodeType.VISION_LLM in-DAG is unimplemented.",
     )
 
 
@@ -1219,11 +1932,27 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
-    add_header(sl, "CLOSING · REPOSITORY, DEMO VIDEO & LIMITS", "Reproducible Links, QR Codes & Honest Limits", title_size=36)
+    add_header(
+        sl,
+        "CLOSING · REPOSITORY, DEMO VIDEO & LIMITS",
+        "Reproducible Links, QR Codes & Honest Limits",
+        title_size=36,
+    )
 
     # Left half: Repo URL + VIDEO_URL (Local Demo line removed as no deployed URL exists)
     add_line_rule(sl, 0.55, 1.40, 5.75, C_TEAL, height=0.025)
-    add_textbox(sl, 0.55, 1.50, 5.75, 0.28, "PUBLIC REPOSITORY & DEMO VIDEO", font=F_MONO, size=14, color=C_TEAL_TEXT, bold=True)
+    add_textbox(
+        sl,
+        0.55,
+        1.50,
+        5.75,
+        0.28,
+        "PUBLIC REPOSITORY & DEMO VIDEO",
+        font=F_MONO,
+        size=14,
+        color=C_TEAL_TEXT,
+        bold=True,
+    )
     add_rich_lines(
         sl,
         0.55,
@@ -1231,9 +1960,18 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
         5.75,
         1.45,
         [
-            [("Repository: ", F_MONO, 15, C_TEXT_MUTED, True), ("https://github.com/SatyaPrakash252/NeuroRoute", F_MONO, 15, C_TEAL_TEXT, True)],
-            [("Demo Video: ", F_MONO, 15, C_TEXT_MUTED, True), ("VIDEO_URL", F_MONO, 16, C_AMBER_TEXT, True)],
-            [("Release:    ", F_MONO, 15, C_TEXT_MUTED, True), ("master · v1.0-submission", F_MONO, 15, C_TEXT_SECONDARY, False)],
+            [
+                ("Repository: ", F_MONO, 15, C_TEXT_MUTED, True),
+                ("https://github.com/SatyaPrakash252/NeuroRoute", F_MONO, 15, C_TEAL_TEXT, True),
+            ],
+            [
+                ("Demo Video: ", F_MONO, 15, C_TEXT_MUTED, True),
+                ("VIDEO_URL", F_MONO, 16, C_AMBER_TEXT, True),
+            ],
+            [
+                ("Release:    ", F_MONO, 15, C_TEXT_MUTED, True),
+                ("master · v1.0-submission", F_MONO, 15, C_TEXT_SECONDARY, False),
+            ],
         ],
         space_after_pt=8.0,
         line_spacing=1.15,
@@ -1250,7 +1988,18 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
         alt_text="QR code linking to https://github.com/SatyaPrakash252/NeuroRoute repository.",
         border=C_BORDER_STRONG,
     )
-    add_textbox(sl, q1_x, qy + qw + 0.08, 2.55, 0.55, "QR · GitHub Repo\nmaster (v1.0-submission)", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
+    add_textbox(
+        sl,
+        q1_x,
+        qy + qw + 0.08,
+        2.55,
+        0.55,
+        "QR · GitHub Repo\nmaster (v1.0-submission)",
+        font=F_MONO,
+        size=14,
+        color=C_TEXT_PRIMARY,
+        line_spacing=1.12,
+    )
 
     add_framed_image(
         sl,
@@ -1262,25 +2011,72 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
         alt_text="QR code pointing to VIDEO_URL demo video link placeholder.",
         border=C_BORDER_STRONG,
     )
-    add_textbox(sl, q2_x, qy + qw + 0.08, 2.95, 0.55, "QR · Demo Video\nVIDEO_URL", font=F_MONO, size=14, color=C_TEXT_PRIMARY, line_spacing=1.12)
+    add_textbox(
+        sl,
+        q2_x,
+        qy + qw + 0.08,
+        2.95,
+        0.55,
+        "QR · Demo Video\nVIDEO_URL",
+        font=F_MONO,
+        size=14,
+        color=C_TEXT_PRIMARY,
+        line_spacing=1.12,
+    )
 
     # Right half: 4 concise honest limitations
     x_r, w_r = 6.65, 6.13
     add_line_rule(sl, x_r, 1.40, w_r, C_RISK, height=0.025)
-    add_textbox(sl, x_r, 1.50, w_r, 0.28, "FOUR HONEST LIMITATIONS", font=F_MONO, size=14, color=C_RISK_TEXT, bold=True)
+    add_textbox(
+        sl,
+        x_r,
+        1.50,
+        w_r,
+        0.28,
+        "FOUR HONEST LIMITATIONS",
+        font=F_MONO,
+        size=14,
+        color=C_RISK_TEXT,
+        bold=True,
+    )
 
     limits = [
-        ("01 · Free-Tier Dependence", "Google AI, Groq & OpenRouter enforce RPM/RPD caps; bursts trigger failover or labelled Replay."),
-        ("02 · Shadow-Cost Caveat", "Dollar figures use published list rates (pricing.yaml), not real billed spend ($0 free tiers)."),
-        ("03 · Small Test Set & Calibration", "N=30 CIs overlap (63.3%-96.7%); B6 test ECE is 0.128 (> 0.08 target) vs B5 0.064."),
-        ("04 · Unfinished Scope", "no_estimator & no_verifier ablations unrun; VISION_LLM DAG node unimplemented."),
+        (
+            "01 · Free-Tier Dependence",
+            "Google AI, Groq & OpenRouter enforce RPM/RPD caps; bursts trigger failover or labelled Replay.",
+        ),
+        (
+            "02 · Shadow-Cost Caveat",
+            "Dollar figures use published list rates (pricing.yaml), not real billed spend ($0 free tiers).",
+        ),
+        (
+            "03 · Small Test Set & Calibration",
+            "N=30 CIs overlap (63.3%-96.7%); B6 test ECE is 0.128 (> 0.08 target) vs B5 0.064.",
+        ),
+        (
+            "04 · Unfinished Scope",
+            "no_estimator & no_verifier ablations unrun; VISION_LLM DAG node unimplemented.",
+        ),
     ]
     ly = 1.90
     for idx, (hdr, desc) in enumerate(limits):
         if idx > 0:
             add_line_rule(sl, x_r, ly, w_r, C_BORDER_HAIR)
-        add_textbox(sl, x_r, ly + 0.08, w_r, 0.28, hdr, font=F_MONO, size=15, color=C_AMBER_TEXT, bold=True)
-        add_textbox(sl, x_r, ly + 0.38, w_r, 0.72, desc, font=F_SANS, size=16, color=C_TEXT_PRIMARY, line_spacing=1.14)
+        add_textbox(
+            sl, x_r, ly + 0.08, w_r, 0.28, hdr, font=F_MONO, size=15, color=C_AMBER_TEXT, bold=True
+        )
+        add_textbox(
+            sl,
+            x_r,
+            ly + 0.38,
+            w_r,
+            0.72,
+            desc,
+            font=F_SANS,
+            size=16,
+            color=C_TEXT_PRIMARY,
+            line_spacing=1.14,
+        )
         ly += 1.22
 
     add_footer(sl, 11, 11, active_section=None)
@@ -1355,7 +2151,9 @@ def build_deck(qa_tag: str = "final") -> tuple[Path, Path, list[Path]]:
     prs.save(str(pptx_path))
     export_pdf_powerpoint(pptx_path, pdf_path)
     pngs = render_pdf_to_pngs(pdf_path, QA_DIR, tag=qa_tag)
-    print(f"Built {pptx_path.name} ({pptx_path.stat().st_size} B) and {pdf_path.name} ({pdf_path.stat().st_size} B), {len(pngs)} PNGs.")
+    print(
+        f"Built {pptx_path.name} ({pptx_path.stat().st_size} B) and {pdf_path.name} ({pdf_path.stat().st_size} B), {len(pngs)} PNGs."
+    )
     return pptx_path, pdf_path, pngs
 
 

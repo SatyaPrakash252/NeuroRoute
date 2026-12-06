@@ -16,14 +16,14 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 ## S3 — Solution Architecture & Three Real Pathways
 
-- **Pipeline Stages**: Verified in `backend/api/main.py`, `backend/core/pii.py`, `backend/core/cache.py` (`similarity_threshold=0.95`), `backend/core/estimator.py`, `backend/core/planner.py`, `backend/core/executor.py`, `backend/core/confidence.py` (unverified raw cap `0.84`), `backend/core/controller.py`, `backend/core/bandit.py` (`compute_reward` weights `0.60/0.25/0.15`), and `backend/db/repository.py`.
+- **Pipeline Stages**: Verified in `backend/api/main.py`, `backend/core/pii.py`, `backend/core/cache.py` (`similarity_threshold=0.95`), `backend/core/estimator.py`, `backend/core/planner.py`, `backend/core/executor.py`, `backend/core/confidence.py` (7 runtime signals normalized dynamically by active weight sum; unverified raw cap `0.84`), `backend/core/controller.py`, `backend/core/bandit.py` (`compute_reward` weights `0.60/0.25/0.15`), and `backend/db/repository.py`.
 - **Example Pathways**: `neuroroute.db` receipts `#42` (`922 ms`, `$0.00001`, `83%`), `#30` `ui_mx65igh0` (`7453 ms`, `$0.00280`, `99%`), and `#38` (`2656 ms`, `$0.00239`, `99%`).
 
 ## S4 — Built During Hackathon & Tech Stack
 
 - **Modules Built**: Observed directory listing of `backend/core/`, `backend/nodes/`, `backend/api/`, `frontend/src/`, `bench/`.
-- **Test Metrics (`82 pytest`, `91.10%` core coverage, `2 vitest`)**: Measured directly in clean-clone CI run (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
-- **Git Commit Activity (`35` commits Dec 1–6; `40` total incl. Nov 27 baseline)**: `git log --format="%ad" --date=short` (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 11; plus `2026-11-27`: 5 baseline).
+- **Test Metrics (`83 pytest`, `91.05%` core coverage, `2 vitest`)**: Measured after all code/test updates (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
+- **Git Commit Activity (`38` commits Dec 1–6; `43` total incl. Nov 27 baseline, at deck build time)**: `git log --format="%ad" --date=short` prior to the final deck commit (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 14; plus `2026-11-27`: 5 baseline). Note committing the built deck adds +1 on `2026-12-06`.
 - **Third-Party Libraries & Free APIs**: `pyproject.toml`, `frontend/package.json`, `docs/DISCLOSURE.md`.
 
 ## S5 — AI Approach & Components
@@ -76,7 +76,7 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 ## S10 — AI Checklist 3/3
 
 - **Vector DB**: `backend/nodes/retrieve.py`, `bench/artifacts/rag_vectors.npy` shape `(992, 384)` `float32`, `bench/datasets/rag_corpus.json` (`992` passages, word count min `12` / median `81.0` / max `1309`), `top_k = 3`.
-- **Confidence / VoC / Bandit / Upload**: `backend/core/{confidence,controller,bandit}.py`, `backend/api/routes/upload.py` (`<= 5 MB` cap, MIME + magic bytes, `RapidOCR`, Groq `whisper-large-v3`, `PIIShield`).
+- **Confidence / VoC / Bandit / Upload**: `backend/core/{confidence,controller,bandit}.py` (7 signals using raw weights `0.38, 0.25, 0.20, 0.15, 0.14, 0.12, 0.03` summing to `1.27`, divided dynamically by the active weight sum), `backend/api/routes/upload.py` (`<= 5 MB` cap, MIME + magic bytes, `RapidOCR`, Groq `whisper-large-v3`, `PIIShield`).
 
 ## S11 — Closing Links & Honest Limitations
 
