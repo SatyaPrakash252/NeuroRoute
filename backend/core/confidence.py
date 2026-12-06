@@ -1,16 +1,19 @@
 """NeuroRoute — Calibrated Multi-Signal Confidence Engine.
 
-Combines up to 6 runtime signals into a raw confidence score, optionally
-calibrates it via Logistic + Isotonic regression fitted on a held-out val set,
-and computes Expected Calibration Error (ECE) + reliability bin statistics.
+Combines up to 7 runtime signals into a raw confidence score (using unnormalized
+signal weights summing to 1.27, dynamically normalized in `score_raw` by dividing
+by the sum of active signal weights), optionally calibrates it via Logistic +
+Isotonic regression fitted on a held-out val set, and computes Expected
+Calibration Error (ECE) + reliability bin statistics.
 
 Signals combined:
-1. verifier_support: support score from cross-family verifier node
-2. self_consistency: agreement across k samples
-3. retrieval_grounding: entailment / retrieval similarity score
-4. logprob_conf: exp(mean_logprob) mapped to [0, 1]
-5. tool_agreement: agreement between calculator tool and LLM output
-6. router_certainty: 1 - normalized router entropy
+1. verifier_support (0.38): support score from cross-family verifier node
+2. self_consistency (0.25): agreement across k samples
+3. tool_agreement (0.20): agreement between calculator tool and LLM output
+4. execution_health (0.15): 1.0 when all executed nodes succeed, 0.3 after errors
+5. retrieval_grounding (0.14): entailment / retrieval similarity score
+6. logprob_conf (0.12): exp(mean_logprob) mapped to (0, 1]
+7. router_certainty (0.03): 1 - normalized router entropy
 """
 
 from __future__ import annotations

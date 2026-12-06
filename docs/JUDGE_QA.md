@@ -95,7 +95,7 @@
 37. **How easy is it to adopt NeuroRoute in an existing OpenAI app?**
     Change two lines (`base_url="http://localhost:8000/v1"`, `model="neuroroute-auto"`). `/v1/chat/completions` supports OpenAI JSON and SSE streaming and emits `X-NeuroRoute-Template`, `X-NeuroRoute-Shadow-Cost`, `X-NeuroRoute-Latency-Ms`, `X-NeuroRoute-Confidence`, and `X-NeuroRoute-Receipt-Id`.
 38. **What tests verify all of this?**
-    `82` backend pytest tests (`91.10%` core coverage covering intelligence, security, IDOR, prompt injection, failure injection, DB, API, circuit breakers), `ruff check`/`format` (`65` files), `mypy` (`46` files), `2` Vitest tests, `eslint`, `tsc`, and Vite production build.
+    `83` backend pytest tests (`91.05%` core coverage covering intelligence, security, IDOR, prompt injection, failure injection, CORS headers, replay fallback, DB, API, circuit breakers), `ruff check`/`format` (`69` files), `mypy` (`46` files), `2` Vitest tests, `eslint`, `tsc`, and Vite production build.
 39. **What did AI write vs. what did you do?**
     Full disclosure (`docs/DISCLOSURE.md`): I owned problem framing, pathway DAG + MSP + VoC design decisions, free-tier key provisioning, UI direction/critique sign-off, and live benchmark review; Antigravity AI assisted with module coding, security refactors, headless browser audits, tests, and doc drafts under my verification.
 40. **If you had another week, what would you fix first?**

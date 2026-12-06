@@ -125,14 +125,27 @@ class ReplayStore:
         self._records = records
         return records
 
-    def find_match(self, query: str, allow_fallback: bool = False) -> ReplayRecord | None:
-        """Find exact or highest token-overlap recorded query."""
+    def find_match(
+        self,
+        query: str,
+        allow_fallback: bool = False,
+        preferred_system_id: str | None = None,
+    ) -> ReplayRecord | None:
+        """Find exact or highest token-overlap recorded query (optionally filtering system_id)."""
         records = self._ensure_loaded()
         if not records:
             return None
 
+        pool = (
+            [r for r in records if r.system_id == preferred_system_id]
+            if preferred_system_id
+            else records
+        )
+        if not pool:
+            pool = records
+
         norm = " ".join(query.strip().lower().split())
-        for rec in records:
+        for rec in pool:
             if " ".join(rec.query.strip().lower().split()) == norm:
                 return rec
 
@@ -140,7 +153,7 @@ class ReplayStore:
         best_rec: ReplayRecord | None = None
         best_score = 0.0
         if q_tokens:
-            for rec in records:
+            for rec in pool:
                 r_tokens = set(_TOKEN_RE.findall(rec.query.lower()))
                 if not r_tokens:
                     continue
@@ -151,7 +164,7 @@ class ReplayStore:
 
         if best_rec is not None and best_score >= 0.25:
             return best_rec
-        return records[0] if allow_fallback else None
+        return pool[0] if allow_fallback else None
 
     def build_receipt(
         self,

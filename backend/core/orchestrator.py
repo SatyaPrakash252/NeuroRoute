@@ -329,7 +329,10 @@ class NeuroRouteOrchestrator:
         # If all nodes failed and no output was produced, attempt stored-run Replay fallback
         if not final_answer:
             flags.append("provider_unavailable")
-            rec = self.replay_store.find_match(safe_query, allow_fallback=False)
+            pref_sys = "B3" if force_template == "T3_large_verify" else None
+            rec = self.replay_store.find_match(
+                safe_query, allow_fallback=False, preferred_system_id=pref_sys
+            )
             if rec is not None:
                 return self.replay_store.build_receipt(
                     request_id=req_id,

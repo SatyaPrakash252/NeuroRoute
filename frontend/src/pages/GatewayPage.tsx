@@ -74,7 +74,9 @@ print(resp.choices[0].message.content)`;
   };
 
   const copy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
     setCopiedTab(id);
     setTimeout(() => setCopiedTab(null), 1500);
   };

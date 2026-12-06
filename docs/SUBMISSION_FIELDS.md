@@ -35,10 +35,10 @@ NeuroRoute estimates prompt difficulty, domain risk, retrieval need, and tool el
 
 ## Repository & Demo Links
 - **Public Repository**: `https://github.com/SatyaPrakash252/NeuroRoute` (release branch `master`, tag `v1.0-submission`)
-- **Live Demo URL**: Local verification build runs at `http://localhost:5173` (dev) / `http://localhost:3000` (Docker Compose Nginx single-origin proxy). Update this field with your deployed URL (`Render`/`Fly`) after deploying.
+- **Live Demo URL**: Local verification build runs at `http://localhost:5173` (both Vite dev and Docker Compose Nginx single-origin proxy). Update this field with your deployed URL (`Render`/`Fly`) after deploying.
 - **Demo Video Link**: _Attach recorded 3-minute MP4 / unlisted link following `docs/DEMO_SCRIPT.md`._
 
 ## AI, Model & Dataset Details
 - **Datasets**: `train=280`, `val=140`, `test=140` (`0` overlap across IDs and normalized queries) spanning GSM8K (MIT), ARC-Challenge (CC BY-SA 4.0), HotpotQA (CC BY-SA 4.0), TriviaQA (CC0), plus in-repo Easy FAQ (`30`, MIT) and High-Risk Safety/Medical/Legal (`30`, MIT).
 - **Evaluated Evidence (`N = 30` matched test queries, commit `6b2c8a5`)**: `B6` (NeuroRoute+Bandit) matches `B3` (Fixed Pipeline) accuracy (`86.67%` vs `86.67%`, `+0.00 pp`) at `43.5%` lower shadow cost at public list prices (`95% CI [26.8%, 65.8%]`), `51.4%` lower median latency (`1585.5 ms` vs `3265.0 ms`, `95% CI [19.6%, 81.0%]`), and `1` vs `4` errors (`B5` achieves `0.0643` ECE, `B6` achieves `0.1275` ECE).
-- **AI Coding Disclosure**: Built solo with agentic AI coding assistance (Antigravity) under human product direction, code review, and test verification (`82` pytest passing at `91.10%` core coverage; `2` vitest passing).
+- **AI Coding Disclosure**: Built solo with agentic AI coding assistance (Antigravity) under human product direction, code review, and test verification (`83` pytest passing at `91.05%` core coverage; `2` vitest passing).

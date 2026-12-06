@@ -64,7 +64,7 @@ cd frontend && npm run dev                                          # terminal 2
 Or run on one origin with Docker:
 
 ```bash
-docker compose up --build   # Frontend + Nginx proxy at http://localhost:3000
+docker compose up --build   # Frontend + Nginx proxy at http://localhost:5173
 ```
 
 ## Benchmark Results (`N = 30` Matched Test Queries, Commit `6b2c8a5`)

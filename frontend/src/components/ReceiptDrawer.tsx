@@ -15,7 +15,9 @@ export function ReceiptDrawer({ receipt }: ReceiptDrawerProps) {
   if (!receipt) return null;
 
   const copyJson = () => {
-    navigator.clipboard.writeText(JSON.stringify(receipt, null, 2));
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(JSON.stringify(receipt, null, 2)).catch(() => {});
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };

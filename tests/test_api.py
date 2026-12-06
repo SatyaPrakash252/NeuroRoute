@@ -220,3 +220,34 @@ def test_replay_mode_and_provider_unavailable_fallback(tmp_path) -> None:
         fb_flags = fb.json()["receipt"]["flags"]
         assert "provider_unavailable" in fb_flags
         assert "replayed" in fb_flags
+
+        # Forced B3 Arena baseline falls back to B3 recorded run rather than duplicating B6
+        fb_b3 = client.post(
+            "/api/route",
+            json={
+                "messages": [{"role": "user", "content": "What is 144 divided by 12?"}],
+                "force_template": "T3_large_verify",
+            },
+        )
+        assert fb_b3.status_code == 200
+        assert "replayed" in fb_b3.json()["receipt"]["flags"]
+        assert "(B3," in fb_b3.json()["answer"]
+
+
+def test_cors_exposes_neuroroute_telemetry_headers(tmp_path) -> None:
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'cors_test.db'}",
+        neuroroute_cors_origins="https://demo.example.com",
+        neuroroute_api_key="",
+    )
+    set_app_state(AppState(settings=settings))
+    with TestClient(create_app(settings=settings)) as client:
+        res = client.get(
+            "/health",
+            headers={"Origin": "https://demo.example.com"},
+        )
+        assert res.status_code == 200
+        assert res.headers.get("access-control-allow-origin") == "https://demo.example.com"
+        exposed = res.headers.get("access-control-expose-headers", "")
+        assert "X-NeuroRoute-Receipt-Id" in exposed
+        assert "X-NeuroRoute-Template" in exposed

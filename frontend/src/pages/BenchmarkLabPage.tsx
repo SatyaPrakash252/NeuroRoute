@@ -72,8 +72,9 @@ export function BenchmarkLabPage() {
       const data = await fetchBenchRuns();
       setRuns(data);
       const preferred =
-        data.find((r) => r.system_id === "B6") ??
-        data.find((r) => r.system_id === "B5") ??
+        data.find((r) => r.system_id === "B6" && r.split === "test") ??
+        data.find((r) => r.system_id === "B5" && r.split === "test") ??
+        data.find((r) => !isSmokeRun(r)) ??
         data[0];
       if (preferred) {
         await loadAnalysis(preferred.file);
@@ -363,7 +364,14 @@ export function BenchmarkLabPage() {
                 {visibleRuns.map((r) => (
                   <tr key={r.file}>
                     <td className="py-2 pr-4 font-semibold text-amber-300">{r.system_id}</td>
-                    <td className="py-2 pr-4 text-[var(--text-secondary)]">{r.split}</td>
+                    <td className="py-2 pr-4 text-[var(--text-secondary)]">
+                      {r.split}
+                      {isSmokeRun(r) ? (
+                        <span className="ml-1.5 rounded border border-[var(--border-strong)] px-1 py-0.5 text-[10px] text-[var(--text-muted)]">
+                          smoke
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="py-2 pr-4 text-[var(--text-muted)]">{r.git_commit ?? "-"}</td>
                     <td className="py-2 pr-4">{r.summary.count ?? 0}</td>
                     <td className="py-2 pr-4 text-teal-300">

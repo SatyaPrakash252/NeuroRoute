@@ -74,6 +74,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=bool(origins),
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Request-ID"],
+        expose_headers=[
+            "X-NeuroRoute-Receipt-Id",
+            "X-NeuroRoute-Shadow-Cost",
+            "X-NeuroRoute-Latency-Ms",
+            "X-NeuroRoute-Confidence",
+            "X-NeuroRoute-Template",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-Daily-Requests-Remaining",
+            "X-Request-ID",
+        ],
     )
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(

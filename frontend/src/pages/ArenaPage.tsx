@@ -115,6 +115,16 @@ export function ArenaPage({ policy }: ArenaPageProps) {
 
       {(neuroRes || fixedRes) && (
         <>
+          {(neuroRes?.receipt.flags.includes("replayed") ||
+            fixedRes?.receipt.flags.includes("replayed")) && (
+            <div
+              role="status"
+              className="rounded border border-amber-500/60 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
+            >
+              Live providers unavailable or rate-limited — displaying{" "}
+              <span className="font-mono font-semibold uppercase">Replay: stored real runs</span>.
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
               <div className="flex items-center justify-between font-mono text-xs tabular-nums">
