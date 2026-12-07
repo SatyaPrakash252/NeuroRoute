@@ -38,13 +38,6 @@ class AppState:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self.key_pool: KeyPool = build_key_pool(self.settings)
-        self.retriever = LocalRetriever()
-        self.cache = SemanticCache(
-            similarity_threshold=self.settings.semantic_cache_similarity_threshold,
-            max_entries=self.settings.semantic_cache_max_entries,
-            ttl_seconds=float(self.settings.semantic_cache_ttl_seconds),
-            enabled=self.settings.semantic_cache_enabled,
-        )
 
         artifacts_dir = PROJECT_ROOT / "bench" / "artifacts"
         router_model = artifacts_dir / "router_model.json"
@@ -53,6 +46,14 @@ class AppState:
         self.estimator = ComplexityEstimator(
             model_path=router_model if router_model.exists() else None,
             use_embeddings=True,
+        )
+        # Share the single MiniLM ONNX session with LocalRetriever to avoid ~100MB duplicate RSS
+        self.retriever = LocalRetriever(embedder_getter=self.estimator._get_embedder)
+        self.cache = SemanticCache(
+            similarity_threshold=self.settings.semantic_cache_similarity_threshold,
+            max_entries=self.settings.semantic_cache_max_entries,
+            ttl_seconds=float(self.settings.semantic_cache_ttl_seconds),
+            enabled=self.settings.semantic_cache_enabled,
         )
         self.planner = PathwayPlanner()
         self.confidence_engine = ConfidenceEngine(

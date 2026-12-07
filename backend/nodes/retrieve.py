@@ -38,19 +38,31 @@ class Passage:
 class LocalRetriever:
     """In-process vector retriever using FastEmbed + FAISS with lexical fallback."""
 
-    def __init__(self, model_name: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
+    def __init__(
+        self,
+        model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+        embedder_getter: Any = None,
+    ) -> None:
         self.model_name = model_name
+        self._embedder_getter = embedder_getter
         self._passages: list[Passage] = []
         self._embedder: Any = None
         self._index: Any = None
         self._vectors: np.ndarray | None = None
 
     def _get_embedder(self) -> Any:
+        if self._embedder_getter is not None:
+            shared = self._embedder_getter()
+            if shared is not None:
+                return shared
         if self._embedder is None:
             try:
                 from fastembed import TextEmbedding
 
-                self._embedder = TextEmbedding(model_name=self.model_name)
+                try:
+                    self._embedder = TextEmbedding(model_name=self.model_name, threads=1)
+                except TypeError:
+                    self._embedder = TextEmbedding(model_name=self.model_name)
             except Exception as exc:
                 logger.warning("FastEmbed unavailable, using lexical retrieval fallback: %s", exc)
                 self._embedder = False

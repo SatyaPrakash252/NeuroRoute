@@ -171,6 +171,26 @@ def extract_handcrafted_features(query: str, modalities: list[str] | None = None
     )
 
 
+class _LoadedLogisticRouter:
+    """Lightweight pure-NumPy multinomial/binary linear router matching sklearn predict_proba."""
+
+    def __init__(self, classes: list[str], coef: Any, intercept: Any, n_features_in: int) -> None:
+        self.classes_ = np.array(classes)
+        self.coef_ = np.asarray(coef, dtype=np.float64)
+        self.intercept_ = np.asarray(intercept, dtype=np.float64)
+        self.n_features_in_ = n_features_in
+
+    def predict_proba(self, x: np.ndarray) -> np.ndarray:
+        logits = np.asarray(x, dtype=np.float64) @ self.coef_.T + self.intercept_
+        if len(self.classes_) == 2 and self.coef_.shape[0] == 1:
+            p1 = 1.0 / (1.0 + np.exp(-np.clip(logits[:, 0], -500.0, 500.0)))
+            return np.column_stack([1.0 - p1, p1])
+        shifted = logits - logits.max(axis=1, keepdims=True)
+        exps = np.exp(shifted)
+        probs: np.ndarray = exps / exps.sum(axis=1, keepdims=True)
+        return probs
+
+
 class ComplexityEstimator:
     """Estimates query complexity, risk, modality needs, and optional learned route probabilities."""
 
@@ -193,7 +213,15 @@ class ComplexityEstimator:
             try:
                 from fastembed import TextEmbedding
 
-                self._embedder = TextEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
+                try:
+                    self._embedder = TextEmbedding(
+                        model_name="sentence-transformers/all-MiniLM-L6-v2",
+                        threads=1,
+                    )
+                except TypeError:
+                    self._embedder = TextEmbedding(
+                        model_name="sentence-transformers/all-MiniLM-L6-v2"
+                    )
             except Exception as exc:
                 logger.warning(
                     "FastEmbed unavailable in estimator; using handcrafted features only: %s", exc
@@ -333,14 +361,14 @@ class ComplexityEstimator:
         self._classes = [str(c) for c in payload["classes"]]
         model_type = payload.get("model_type")
         if model_type == "LogisticRegression":
-            from sklearn.linear_model import LogisticRegression
-
-            clf = LogisticRegression(max_iter=500, random_state=42)
-            clf.classes_ = np.array(self._classes)
-            clf.coef_ = np.asarray(payload["coef"], dtype=np.float64)
-            clf.intercept_ = np.asarray(payload["intercept"], dtype=np.float64)
-            clf.n_features_in_ = int(payload.get("n_features_in", clf.coef_.shape[1]))
-            self._clf = clf
+            coef = payload["coef"]
+            n_feat = int(payload.get("n_features_in", len(coef[0]) if coef else 0))
+            self._clf = _LoadedLogisticRouter(
+                classes=self._classes,
+                coef=coef,
+                intercept=payload["intercept"],
+                n_features_in=n_feat,
+            )
         elif model_type == "LGBMBooster":
             import lightgbm as lgb
 

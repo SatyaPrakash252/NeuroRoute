@@ -76,6 +76,45 @@ _SIGNAL_WEIGHTS = {
 }
 
 
+class _LoadedLogistic:
+    """Lightweight pure-NumPy Platt logistic inference matching sklearn.LogisticRegression."""
+
+    def __init__(self, classes: list[int], coef: Any, intercept: Any) -> None:
+        self.classes_ = np.asarray(classes, dtype=np.int32)
+        self.coef_ = np.asarray(coef, dtype=np.float64)
+        self.intercept_ = np.asarray(intercept, dtype=np.float64)
+        self.n_features_in_ = 1
+
+    def predict_proba(self, x: np.ndarray) -> np.ndarray:
+        z = np.asarray(x, dtype=np.float64) @ self.coef_.T + self.intercept_
+        p1 = 1.0 / (1.0 + np.exp(-np.clip(z[:, 0], -500.0, 500.0)))
+        if self.classes_.size == 2 and int(self.classes_[0]) == 1:
+            return np.column_stack([p1, 1.0 - p1])
+        return np.column_stack([1.0 - p1, p1])
+
+
+class _LoadedIsotonic:
+    """Lightweight pure-NumPy 1D isotonic calibrator matching sklearn.IsotonicRegression."""
+
+    def __init__(
+        self,
+        x_thresholds: Any,
+        y_thresholds: Any,
+        y_min: float = 0.01,
+        y_max: float = 0.99,
+        out_of_bounds: str = "clip",
+    ) -> None:
+        self.X_thresholds_ = np.asarray(x_thresholds, dtype=np.float64)
+        self.y_thresholds_ = np.asarray(y_thresholds, dtype=np.float64)
+        self.y_min = float(y_min)
+        self.y_max = float(y_max)
+        self.out_of_bounds = str(out_of_bounds)
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        vals = np.interp(np.asarray(x, dtype=np.float64), self.X_thresholds_, self.y_thresholds_)
+        return np.clip(vals, self.y_min, self.y_max)
+
+
 class ConfidenceEngine:
     """Combines node signals and applies post-hoc probability calibration."""
 
@@ -209,28 +248,24 @@ class ConfidenceEngine:
             raise ValueError(
                 "Pickle calibrator artifacts are disabled for security; use JSON format."
             )
-        from sklearn.isotonic import IsotonicRegression
-        from sklearn.linear_model import LogisticRegression
 
         with open(path, encoding="utf-8") as f:
             payload = json.load(f)
 
         lr_data = payload["logistic"]
-        lr = LogisticRegression(random_state=42)
-        lr.classes_ = np.asarray(lr_data["classes"], dtype=np.int32)
-        lr.coef_ = np.asarray(lr_data["coef"], dtype=np.float64)
-        lr.intercept_ = np.asarray(lr_data["intercept"], dtype=np.float64)
-        lr.n_features_in_ = 1
+        lr = _LoadedLogistic(
+            classes=lr_data["classes"],
+            coef=lr_data["coef"],
+            intercept=lr_data["intercept"],
+        )
 
         iso_data = payload["isotonic"]
-        iso = IsotonicRegression(
-            out_of_bounds=iso_data.get("out_of_bounds", "clip"),
+        iso = _LoadedIsotonic(
+            x_thresholds=iso_data["x_thresholds"],
+            y_thresholds=iso_data["y_thresholds"],
             y_min=iso_data.get("y_min", 0.01),
             y_max=iso_data.get("y_max", 0.99),
-        )
-        iso.fit(
-            np.asarray(iso_data["x_thresholds"], dtype=np.float64),
-            np.asarray(iso_data["y_thresholds"], dtype=np.float64),
+            out_of_bounds=iso_data.get("out_of_bounds", "clip"),
         )
 
         self._logistic = lr
