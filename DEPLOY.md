@@ -51,16 +51,16 @@ All embedding weights (`sentence-transformers/all-MiniLM-L6-v2` ONNX via FastEmb
    curl -i http://localhost:5173/health
    ```
 
-## Option B: Split Hosting (Render Backend + Vercel / Host Rewrites Frontend)
+## Option B: Split Hosting (Render / Railway Backend + Netlify / Vercel Frontend)
 
-1. **Backend (`backend/Dockerfile`)**:
-   - Deploy repo root using `backend/Dockerfile` (`PORT=8000` or `--port $PORT`).
-   - Mount a persistent disk at `/app/data` matching `DATABASE_URL=sqlite+aiosqlite:////app/data/neuroroute.db`.
-   - Configure secret provider keys (`GOOGLE_AI_STUDIO_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`), `NEUROROUTE_ENV=production`, `NEUROROUTE_TRUSTED_PROXY_COUNT=1`, per-IP/daily rate caps, and set `NEUROROUTE_CORS_ORIGINS` strictly to your deployed frontend origin.
-   - Set platform Health Check Path to `/health`.
-2. **Frontend (`frontend/`)**:
-   - Build command: `npm ci && npm run build` (Root Directory: `frontend`).
-   - Either set `VITE_API_BASE_URL` to your deployed backend URL during build, OR configure host-level `/api/*`, `/v1/*`, `/health` rewrites to your backend host in front of `frontend/vercel.json` / reverse proxy.
+1. **Backend (`render.yaml` / `backend/Dockerfile`)**:
+   - **Render**: Create a new **Blueprint** from `SatyaPrakash252/NeuroRoute` (`render.yaml` configures `backend/Dockerfile`, `$PORT` binding, baked MiniLM weights, `/health` check, and safe public caps). Notice baseline RSS with MiniLM + 992-chunk FAISS loaded was measured at `329.9 MB`. On paid/disk tiers you can mount `/app/data` and point `DATABASE_URL=sqlite+aiosqlite:////app/data/neuroroute.db`.
+   - **Railway**: Deploy from GitHub using `backend/Dockerfile` (`PORT` auto-injected, healthcheck `/health`).
+   - Configure secret provider keys (`GOOGLE_AI_STUDIO_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`), `NEUROROUTE_ENV=production`, `NEUROROUTE_TRUSTED_PROXY_COUNT=1`, per-IP/daily rate caps, and set `NEUROROUTE_CORS_ORIGINS` strictly to your deployed frontend origin (no trailing slash).
+2. **Frontend (`netlify.toml` / `frontend/vercel.json`)**:
+   - **Netlify**: Included `netlify.toml` sets `base = "frontend"`, `command = "npm run build"`, `publish = "dist"`, SPA rewrite (`/* -> /index.html`), and CSP (`connect-src 'self' https:`). Set **`VITE_API_BASE_URL`** (Build scope) in Netlify UI/CLI to your deployed backend URL (e.g., `https://neuroroute-api.onrender.com`, no trailing slash) and redeploy.
+   - **Vercel**: Build command `npm ci && npm run build` (Root Directory: `frontend`), setting `VITE_API_BASE_URL` cleanly.
+   - Never set `VITE_API_BASE_URL` inside committed `netlify.toml` (TOML env values override UI settings) and never store provider API keys in `VITE_*` variables.
 3. **Verify Live & Replay Resilience in Incognito**:
    - Open the deployed URL in Chrome Incognito (desktop and `390px` mobile width).
    - Confirm `GET /health` returns HTTP `200`.

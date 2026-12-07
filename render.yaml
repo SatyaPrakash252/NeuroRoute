@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: neuroroute-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NEUROROUTE_ENV
+        value: production
+      - key: NEUROROUTE_TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: NEUROROUTE_RATE_LIMIT_RPM
+        value: "60"
+      - key: NEUROROUTE_DAILY_REQUEST_CAP
+        value: "500"
+      - key: NEUROROUTE_PER_IP_DAILY_CAP
+        value: "150"
+      - key: PROVIDER_TIMEOUT_SECONDS
+        value: "30"
+      - key: FASTEMBED_CACHE_PATH
+        value: /app/fastembed_cache
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////tmp/neuroroute.db
+      - key: NEUROROUTE_CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_AI_STUDIO_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: NEUROROUTE_API_KEY
+        value: ""
