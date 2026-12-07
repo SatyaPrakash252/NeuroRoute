@@ -6,7 +6,7 @@
 
 **SpectoV National Hackathon SNH'26 · AI Track · Problem SNH-AI-02**
 
-> **[Submission Deck (PDF)](deck/NeuroRoute_SNH26.pdf)** · **[Deploy Guide (`render.yaml` / `netlify.toml`)](DEPLOY.md)** · **[Demo Script](docs/DEMO_SCRIPT.md)** · **[Benchmarks (`N = 30`)](bench/reports/SUMMARY.md)**
+> **[Submission Deck (PDF)](deck/NeuroRoute_SNH26.pdf)** · **[Deploy Guide (`render.yaml` / `netlify.toml`)](DEPLOY.md)** · **[Benchmarks (`N = 30`)](bench/reports/SUMMARY.md)** · **[Limitations](docs/LIMITATIONS.md)**
 
 Production LLM applications waste money and latency by running every prompt through the same fixed pipeline—sending trivial greetings to expensive reasoning models while skipping verification on medical or legal queries. **NeuroRoute** solves this by inspecting each request in ~6 ms (FastEmbed MiniLM + surface heuristics), planning a typed execution DAG (`retrieve ∥ tool → llm → verify` across templates `T0`–`T4`), running a calibrated confidence check (`Platt + Isotonic`) that triggers Value-of-Computation escalation or safe abstention, and adapting online via a contextual LinUCB bandit—exposed through both a drop-in OpenAI-compatible `/v1/chat/completions` gateway and an instrument-panel console.
 
@@ -155,6 +155,5 @@ print(resp.choices[0].message.content)
 - [`bench/reports/SUMMARY.md`](bench/reports/SUMMARY.md) · [`bench/reports/JUDGE_SPOT_CHECK.md`](bench/reports/JUDGE_SPOT_CHECK.md)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md) · [`docs/EXPLAINED.md`](docs/EXPLAINED.md)
 - [`docs/DISCLOSURE.md`](docs/DISCLOSURE.md) · [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)
-- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) · [`docs/JUDGE_QA.md`](docs/JUDGE_QA.md) · [`docs/SUBMISSION_FIELDS.md`](docs/SUBMISSION_FIELDS.md)
 
 Released under the [MIT License](LICENSE).

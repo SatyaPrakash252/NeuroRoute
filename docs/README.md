@@ -63,6 +63,3 @@ All results generated from real stored run files in [`../bench/results/`](../ben
 - [EXPLAINED.md](EXPLAINED.md) — Plain-language walkthrough of every module
 - [DISCLOSURE.md](DISCLOSURE.md) — Models, APIs, datasets, licences & AI assistance
 - [LIMITATIONS.md](LIMITATIONS.md) — Honest limitations & failure modes
-- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — Sub-5-minute SNH'26 demo walkthrough & web demo playbook
-- [JUDGE_QA.md](JUDGE_QA.md) — 40 likely judge questions & honest answers
-- [SUBMISSION_FIELDS.md](SUBMISSION_FIELDS.md) — Hackathon submission form fields
