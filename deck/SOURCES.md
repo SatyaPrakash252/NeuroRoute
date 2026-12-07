@@ -4,8 +4,8 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 ## S1 — Title & Basic Information
 
-- **Author / Track / ID / Title**: Prompt specification (`Satyaprakash Rout`, `AI`, `SNH-AI-02`, `NeuroRoute: Self-Optimizing AI Inference Architecture`) + `docs/SUBMISSION_FIELDS.md`.
-- **Routing Overhead (`6.2 ms` median / `13.49 ms` p95)**: `README.md` line 72 & `docs/JUDGE_QA.md` item 4 (`6.18 ms` median).
+- **Author / Track / ID / Title**: Prompt specification (`Satyaprakash Rout`, `AI`, `SNH-AI-02`, `NeuroRoute: Self-Optimizing AI Inference Architecture`) + `README.md`.
+- **Routing Overhead (`6.2 ms` median / `13.49 ms` p95)**: `README.md` (`6.18 ms` median, `13.49 ms` p95, `0.39%` of B6 latency).
 - **Hero Screenshot (Opioid Triage)**: [`docs/screens/after_console.png`](../docs/screens/after_console.png) captured from the running Live Console executing `hr_med_05` (`T3_large_verify`, `6250 ms`, `$0.00482` shadow list cost, `99%` confidence; `escalations=2` recorded in `B6_test.json`).
 
 ## S2 — Problem & Context
@@ -23,7 +23,7 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 - **Modules Built**: Observed directory listing of `backend/core/`, `backend/nodes/`, `backend/api/`, `frontend/src/`, `bench/`.
 - **Test Metrics (`83 pytest`, `91.05%` core coverage, `2 vitest`)**: Measured after all code/test updates (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
-- **Git Commit Activity (`38` commits Dec 1–6; `43` total incl. Nov 27 baseline, at deck build time)**: `git log --format="%ad" --date=short` prior to the final deck commit (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 14; plus `2026-11-27`: 5 baseline). Note committing the built deck adds +1 on `2026-12-06`.
+- **Git Commit Activity (`39` commits Dec 1–6; `48` total incl. Nov 27 baseline & Dec 7 doc updates, at deck build time)**: `git log --format="%ad" --date=short` prior to the final deck commit (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 15; plus `2026-11-27`: 5 baseline and post-window submission prep).
 - **Third-Party Libraries & Free APIs**: `pyproject.toml`, `frontend/package.json`, `docs/DISCLOSURE.md`.
 
 ## S5 — AI Approach & Components
@@ -52,7 +52,7 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 
 ## S7 — Demo Flow (3 Large Screenshots + 6-Beat Order)
 
-- Beat order matches `docs/DEMO_SCRIPT.md`: `01 Easy` -> `02 Moderate RAG` -> `03 High-Risk T3+V` -> `04 Arena Race` -> `05 Benchmark Lab` -> `06 Self-Optimize`.
+- Beat sequence matches the 6 live product beats: `01 Easy` -> `02 Moderate RAG` -> `03 High-Risk T3+V` -> `04 Arena Race` -> `05 Benchmark Lab` -> `06 Self-Optimize`.
 - Beat 1 (`s7_1_easy.png`): Live Console Replay of `faq_08` (`B6_test.json`, `T1_small`, `1828 ms`, `$0.000009`, `83%`).
 - Beat 3 (`docs/screens/after_console.png`): Verified capture (`hr_med_05`, `T3_large_verify`, `6250 ms`, `$0.00482`, `99%`).
 - Beat 4 (`s7_4_arena.png`): Executed Arena race on `Division (T1)` (`-97.8%` cost delta, `-43.1%` latency delta).

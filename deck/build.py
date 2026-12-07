@@ -1421,7 +1421,7 @@ def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
         [
             [
                 (
-                    "EXACT DEMO VIDEO ORDER (DOCS/DEMO_SCRIPT.MD · 3 MIN)",
+                    "EXACT DEMO VIDEO SEQUENCE (SIX CORE BEATS)",
                     F_MONO,
                     14,
                     C_AMBER_TEXT,
@@ -1446,7 +1446,7 @@ def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 7, 11, active_section=5)
     set_notes(
         sl,
-        "Slide 7 walks judges through the three-minute live video flow cleanly. Rather than crowding six tiny unreadable thumbnails, the three large captures highlight the core trajectory: "
+        "Slide 7 walks judges through the sub-5-minute live video flow cleanly. Rather than crowding six tiny unreadable thumbnails, the three large captures highlight the core trajectory: "
         "Beat 1 Easy Division on T1_small (1828 ms, $0.000009, 83% confidence), Beat 3 High-Risk Opioid Triage verified cross-family on T3 -> Verify (6250 ms, $0.00482, 99% verified confidence), "
         "and Beat 4 the live Arena side-by-side race cutting shadow cost by 97.8% and latency by 43.1% against Fixed B3. The strip below preserves all six beats in exact script order including Beat 2 Moderate RAG, "
         "Beat 5 Benchmark Lab Pareto proof, and Beat 6 Self-Optimize drift adaptation.",
