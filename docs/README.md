@@ -8,7 +8,8 @@ NeuroRoute is a self-optimizing AI inference gateway that designs a typed comput
 
 ```bash
 # 1. Clone and enter repo
-cd SNH-AI-02
+git clone https://github.com/SatyaPrakash252/NeuroRoute.git
+cd NeuroRoute
 
 # 2. Configure free-tier API keys (no credit card required)
 cp .env.example .env
@@ -35,7 +36,7 @@ docker-compose up --build
 - **Pathway DAGs, Not Just Model Picking**: Typed execution graphs (`T0`–`T4`) with parallel retrieval/tool branches.
 - **Minimum Sufficient Pathway (MSP) Oracle**: Self-supervised training labels finding the cheapest correct pathway per query.
 - **Online LinUCB Bandit**: Adapts to traffic drift in real time from verifier confidence, cost, latency, and user feedback.
-- **Calibrated Confidence + VoC Controller**: Combines cross-family verifier support, self-consistency, tool agreement, retrieval grounding, logprobs, and router entropy; abstains on high-risk queries rather than hallucinating.
+- **Calibrated Confidence + VoC Controller**: Combines 7 normalized runtime signals (cross-family verifier support, self-consistency, tool agreement, execution health, retrieval grounding, logprobs, and router certainty); abstains on high-risk queries rather than hallucinating.
 - **OpenAI-Compatible Drop-in Gateway**: `POST /v1/chat/completions` with `X-NeuroRoute-*` trace headers.
 - **Safety & Resilience**: PII redaction before external calls, `<retrieved_context>` prompt-injection isolation, token-bucket rate limiting, per-provider circuit breakers, and semantic caching.
 
@@ -62,6 +63,6 @@ All results generated from real stored run files in [`../bench/results/`](../ben
 - [EXPLAINED.md](EXPLAINED.md) — Plain-language walkthrough of every module
 - [DISCLOSURE.md](DISCLOSURE.md) — Models, APIs, datasets, licences & AI assistance
 - [LIMITATIONS.md](LIMITATIONS.md) — Honest limitations & failure modes
-- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 3-minute hackathon demo walkthrough & recording checklist
+- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — Sub-5-minute SNH'26 demo walkthrough & web demo playbook
 - [JUDGE_QA.md](JUDGE_QA.md) — 40 likely judge questions & honest answers
 - [SUBMISSION_FIELDS.md](SUBMISSION_FIELDS.md) — Hackathon submission form fields

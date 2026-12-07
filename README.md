@@ -1,8 +1,12 @@
 # NeuroRoute — Self-Optimizing AI Inference Architecture
 
+[![NeuroRoute CI](https://github.com/SatyaPrakash252/NeuroRoute/actions/workflows/ci.yml/badge.svg)](https://github.com/SatyaPrakash252/NeuroRoute/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b.svg)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-14b8a6.svg)
+
 **SpectoV National Hackathon SNH'26 · AI Track · Problem SNH-AI-02**
 
-> **Live Demo:** `LIVE_DEMO_URL` · **Demo Video:** `VIDEO_URL` · **Deployment Guide:** [`DEPLOY.md`](DEPLOY.md)
+> **[Submission Deck (PDF)](deck/NeuroRoute_SNH26.pdf)** · **[Deploy Guide (`render.yaml` / `netlify.toml`)](DEPLOY.md)** · **[Demo Script](docs/DEMO_SCRIPT.md)** · **[Benchmarks (`N = 30`)](bench/reports/SUMMARY.md)**
 
 Production LLM applications waste money and latency by running every prompt through the same fixed pipeline—sending trivial greetings to expensive reasoning models while skipping verification on medical or legal queries. **NeuroRoute** solves this by inspecting each request in ~6 ms (FastEmbed MiniLM + surface heuristics), planning a typed execution DAG (`retrieve ∥ tool → llm → verify` across templates `T0`–`T4`), running a calibrated confidence check (`Platt + Isotonic`) that triggers Value-of-Computation escalation or safe abstention, and adapting online via a contextual LinUCB bandit—exposed through both a drop-in OpenAI-compatible `/v1/chat/completions` gateway and an instrument-panel console.
 
@@ -61,11 +65,17 @@ python -m uvicorn backend.api.main:app --host 0.0.0.0 --port 8000   # terminal 1
 cd frontend && npm run dev                                          # terminal 2 (http://localhost:5173)
 ```
 
-Or run on one origin with Docker:
+Or run on one origin with Docker, or split-host via [`render.yaml`](render.yaml) + [`netlify.toml`](netlify.toml) (see [`DEPLOY.md`](DEPLOY.md)):
 
 ```bash
 docker compose up --build   # Frontend + Nginx proxy at http://localhost:5173
 ```
+
+## Verification & Quality Gates
+
+- **Backend**: `83` pytest tests passing at `91.05%` coverage of `backend/core/` (security, IDOR, prompt injection, failure injection, CORS headers, Replay fallback, SQLite, circuit breakers); `mypy` (`46` files, 0 issues); `ruff check` & `ruff format --check` (`69` files, 0 issues).
+- **Frontend**: `eslint`, `tsc --noEmit`, `vitest` (`2` tests), production `vite build`, and `npm audit --omit=dev` (`0` vulnerabilities).
+- **Presentation**: [`deck/NeuroRoute_SNH26.pdf`](deck/NeuroRoute_SNH26.pdf) (`11` slides built reproducibly from `/bench/results`, `neuroroute.db`, and `git log` via [`deck/build.py`](deck/build.py); sources mapped in [`deck/SOURCES.md`](deck/SOURCES.md)).
 
 ## Benchmark Results (`N = 30` Matched Test Queries, Commit `6b2c8a5`)
 
@@ -140,7 +150,8 @@ print(resp.choices[0].message.content)
 
 ## Documentation & License
 
-- [`DEPLOY.md`](DEPLOY.md) — Production deployment & environment variables guide
+- [`DEPLOY.md`](DEPLOY.md) · [`render.yaml`](render.yaml) · [`netlify.toml`](netlify.toml) — Split & Docker deployment configuration
+- [`deck/NeuroRoute_SNH26.pdf`](deck/NeuroRoute_SNH26.pdf) · [`deck/SOURCES.md`](deck/SOURCES.md) — Official 11-slide submission deck & verified number provenance
 - [`bench/reports/SUMMARY.md`](bench/reports/SUMMARY.md) · [`bench/reports/JUDGE_SPOT_CHECK.md`](bench/reports/JUDGE_SPOT_CHECK.md)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md) · [`docs/EXPLAINED.md`](docs/EXPLAINED.md)
 - [`docs/DISCLOSURE.md`](docs/DISCLOSURE.md) · [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)
