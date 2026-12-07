@@ -72,7 +72,11 @@ class LocalRetriever:
         embedder = self._get_embedder()
         if embedder is None or not texts:
             return None
-        vecs = np.array(list(embedder.embed(texts)), dtype=np.float32)
+        try:
+            raw_iter = embedder.embed(texts, batch_size=32)
+        except TypeError:
+            raw_iter = embedder.embed(texts)
+        vecs = np.array(list(raw_iter), dtype=np.float32)
         norms = np.linalg.norm(vecs, axis=1, keepdims=True)
         norms = np.where(norms == 0, 1.0, norms)
         normalized: np.ndarray = vecs / norms

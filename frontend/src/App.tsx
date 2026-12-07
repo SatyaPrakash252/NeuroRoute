@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import {
   Activity,
@@ -10,14 +10,21 @@ import {
   Presentation,
   Swords,
 } from "lucide-react";
-import { fetchHealth, getApiKey, setApiKey } from "./lib/api";
-import { AboutPage } from "./pages/AboutPage";
-import { ArenaPage } from "./pages/ArenaPage";
-import { BenchmarkLabPage } from "./pages/BenchmarkLabPage";
-import { GatewayPage } from "./pages/GatewayPage";
+import { fetchHealth, getApiKey, setApiKey, type EngineStatus } from "./lib/api";
 import { LiveConsolePage } from "./pages/LiveConsolePage";
-import { SelfOptimizePage } from "./pages/SelfOptimizePage";
 import type { PolicyDial } from "./types/generated";
+
+const ArenaPage = lazy(() => import("./pages/ArenaPage").then((m) => ({ default: m.ArenaPage })));
+const BenchmarkLabPage = lazy(() =>
+  import("./pages/BenchmarkLabPage").then((m) => ({ default: m.BenchmarkLabPage }))
+);
+const SelfOptimizePage = lazy(() =>
+  import("./pages/SelfOptimizePage").then((m) => ({ default: m.SelfOptimizePage }))
+);
+const GatewayPage = lazy(() =>
+  import("./pages/GatewayPage").then((m) => ({ default: m.GatewayPage }))
+);
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 
 type TabId = "console" | "arena" | "bench" | "optimize" | "gateway" | "about";
 
@@ -71,16 +78,53 @@ export default function App() {
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getApiKey());
   const [hasKey, setHasKey] = useState(() => Boolean(getApiKey()));
+  const [engineStatus, setEngineStatus] = useState<EngineStatus>("checking");
+  const [healthyProviders, setHealthyProviders] = useState<string | null>(null);
+  const [wakeEpoch, setWakeEpoch] = useState(0);
 
   useEffect(() => {
     const activeTab = TABS.find((t) => t.id === tab);
     document.title = `${activeTab?.label ?? "Console"} — NeuroRoute Inference Router`;
   }, [tab]);
 
-  useEffect(() => {
-    // Warm up backend & embedding runtime on initial page load without consuming LLM quota
-    fetchHealth().catch(() => {});
+  const probeEngine = useCallback(async () => {
+    try {
+      const h = await fetchHealth(15000);
+      const healthyCount = h.providers.filter((p) => p.healthy).length;
+      setHealthyProviders(`${healthyCount}/${h.providers.length}`);
+      setEngineStatus((prev) => {
+        if (prev !== "online") setWakeEpoch((e) => e + 1);
+        return "online";
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const tick = async () => {
+      const ok = await probeEngine();
+      if (cancelled || ok) return;
+      attempt += 1;
+      if (attempt >= 20) {
+        setEngineStatus("offline");
+        return;
+      }
+      setEngineStatus("waking");
+      timer = setTimeout(tick, 4000);
+    };
+    tick();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [probeEngine]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -143,6 +187,41 @@ export default function App() {
             </nav>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEngineStatus("checking");
+                  probeEngine().then((ok) => {
+                    if (!ok) setEngineStatus("waking");
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  engineStatus === "online"
+                    ? "border-teal-500/40 bg-teal-500/10 text-teal-300"
+                    : engineStatus === "waking" || engineStatus === "checking"
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                    : "border-orange-500/40 bg-orange-500/10 text-orange-300"
+                }`}
+                title="Cloud inference engine connection status (click to re-check)"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    engineStatus === "online"
+                      ? "bg-teal-400"
+                      : engineStatus === "waking" || engineStatus === "checking"
+                      ? "animate-pulse bg-amber-400"
+                      : "bg-orange-400"
+                  }`}
+                />
+                {engineStatus === "online"
+                  ? `Engine ${healthyProviders ?? "Online"}`
+                  : engineStatus === "waking"
+                  ? "Waking Engine..."
+                  : engineStatus === "checking"
+                  ? "Connecting..."
+                  : "Engine Sleeping"}
+              </button>
+
               {showKeyInput ? (
                 <form
                   onSubmit={(e) => {
@@ -204,16 +283,30 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="mx-auto max-w-[1440px] px-4 py-4">
-          {tab === "console" && (
-            <LiveConsolePage policy={policy} presenterMode={presenterMode} />
-          )}
-          {tab === "arena" && <ArenaPage policy={policy} />}
-          {tab === "bench" && <BenchmarkLabPage />}
-          {tab === "optimize" && (
-            <SelfOptimizePage policy={policy} onPolicyChange={setPolicy} />
-          )}
-          {tab === "gateway" && <GatewayPage />}
-          {tab === "about" && <AboutPage />}
+          <Suspense
+            fallback={
+              <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-8 text-center font-mono text-xs text-[var(--text-secondary)]">
+                Loading view...
+              </div>
+            }
+          >
+            {tab === "console" && (
+              <LiveConsolePage
+                policy={policy}
+                presenterMode={presenterMode}
+                engineStatus={engineStatus}
+              />
+            )}
+            {tab === "arena" && <ArenaPage policy={policy} engineStatus={engineStatus} />}
+            {tab === "bench" && (
+              <BenchmarkLabPage wakeEpoch={wakeEpoch} engineStatus={engineStatus} />
+            )}
+            {tab === "optimize" && (
+              <SelfOptimizePage policy={policy} onPolicyChange={setPolicy} wakeEpoch={wakeEpoch} />
+            )}
+            {tab === "gateway" && <GatewayPage wakeEpoch={wakeEpoch} />}
+            {tab === "about" && <AboutPage />}
+          </Suspense>
         </main>
       </div>
     </MotionConfig>

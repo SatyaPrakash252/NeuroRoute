@@ -59,6 +59,7 @@ models/
 *.sqlite
 *.sqlite3
 
-# But DO track benchmark results (small JSON files)
+# But DO track benchmark results (small JSON files) and precomputed RAG corpus index (~1.5MB)
 !bench/results/*.json
 !bench/results/**/*.json
+!bench/artifacts/rag_vectors.npy

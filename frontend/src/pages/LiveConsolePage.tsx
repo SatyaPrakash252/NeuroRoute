@@ -16,6 +16,7 @@ import {
   submitFeedback,
   subscribeToStream,
   uploadMediaFile,
+  type EngineStatus,
 } from "../lib/api";
 import type { DAGNode, NodeResult, PolicyDial, RouteResponse, SSENodeEvent } from "../types/generated";
 import { ConfidenceGauge } from "../components/ConfidenceGauge";
@@ -25,6 +26,7 @@ import { ReceiptDrawer } from "../components/ReceiptDrawer";
 interface LiveConsolePageProps {
   policy: PolicyDial;
   presenterMode: boolean;
+  engineStatus?: EngineStatus;
 }
 
 function renderAnswerText(text: string) {
@@ -47,7 +49,7 @@ function renderAnswerText(text: string) {
   });
 }
 
-export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps) {
+export function LiveConsolePage({ policy, presenterMode, engineStatus }: LiveConsolePageProps) {
   const [query, setQuery] = useState("");
   const [persona, setPersona] = useState<"helpdesk" | "student" | "triage">("helpdesk");
   const [loading, setLoading] = useState(false);
@@ -327,6 +329,11 @@ export function LiveConsolePage({ policy, presenterMode }: LiveConsolePageProps)
                 {loading ? "Routing..." : "Route Request"}
               </button>
             </div>
+            {loading && engineStatus === "waking" && (
+              <div className="mt-2 font-mono text-[11px] text-amber-300">
+                Cloud free-tier engine is waking up (~30–50s on first request)...
+              </div>
+            )}
           </div>
 
           {/* Workload Presets & 4-Tier Sweep (compact instrument selector) */}

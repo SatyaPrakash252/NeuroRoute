@@ -142,7 +142,10 @@ class NeuroRouteOrchestrator:
 
         # 2.5 Explicit Replay Mode (replays real stored benchmark runs)
         if replay:
-            rec = self.replay_store.find_match(safe_query, allow_fallback=True)
+            pref_sys = "B3" if force_template == "T3_large_verify" else None
+            rec = self.replay_store.find_match(
+                safe_query, allow_fallback=True, preferred_system_id=pref_sys
+            )
             if rec is not None:
                 return self.replay_store.build_receipt(
                     request_id=req_id,

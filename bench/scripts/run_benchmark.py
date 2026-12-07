@@ -54,6 +54,7 @@ from backend.core.types import (
 )
 from backend.nodes.registry import build_node_runners
 from backend.nodes.retrieve import LocalRetriever, Passage
+from backend.providers.key_pool import KeyPool
 from backend.providers.setup import build_key_pool
 
 SPLITS_DIR = PROJECT_ROOT / "bench" / "datasets" / "splits"
@@ -93,14 +94,22 @@ def load_split(split: str, max_queries: int | None = None) -> list[BenchmarkQuer
     return items
 
 
-def load_retriever() -> LocalRetriever:
-    ret = LocalRetriever()
+def load_retriever(embedder_getter: Any = None) -> LocalRetriever:
+    import numpy as np
+
+    ret = LocalRetriever(embedder_getter=embedder_getter)
     if CORPUS_PATH.exists():
         with open(CORPUS_PATH, encoding="utf-8") as f:
             raw = json.load(f)
         if raw:
             passages = [Passage(doc_id=r["doc_id"], title=r["title"], text=r["text"]) for r in raw]
-            ret.add_passages(passages)
+            cached_vecs = None
+            vec_path = ARTIFACTS_DIR / "rag_vectors.npy"
+            if vec_path.exists():
+                loaded = np.load(vec_path)
+                if loaded.shape[0] == len(passages):
+                    cached_vecs = loaded
+            ret.add_passages(passages, vectors=cached_vecs)
     return ret
 
 
@@ -267,27 +276,30 @@ async def run_system(
     max_queries: int | None = None,
     concurrency: int = 2,
     quality_bias: float = 0.5,
+    retriever: LocalRetriever | None = None,
+    estimator: ComplexityEstimator | None = None,
+    key_pool: KeyPool | None = None,
 ) -> BenchmarkRun:
     settings = get_settings()
-    key_pool = build_key_pool(settings)
-    if not key_pool.get_provider_statuses():
+    owns_key_pool = key_pool is None
+    active_key_pool = build_key_pool(settings) if key_pool is None else key_pool
+    if not active_key_pool.get_provider_statuses():
         raise RuntimeError(
             "No provider API keys configured in .env. "
             "Copy .env.example to .env and add at least one free API key (Google AI Studio, Groq, or OpenRouter)."
         )
 
     queries = load_split(split, max_queries=max_queries)
-    retriever = load_retriever()
-    runners = build_node_runners(key_pool, retriever=retriever)
-    executor = DAGExecutor(
-        node_runners=runners, default_timeout=float(settings.provider_timeout_seconds)
-    )
-
     router_model = ARTIFACTS_DIR / "router_model.json"
     calibrator_file = ARTIFACTS_DIR / "calibrator.json"
-    estimator = ComplexityEstimator(
+    active_estimator = estimator or ComplexityEstimator(
         model_path=router_model if router_model.exists() else None,
         use_embeddings=True,
+    )
+    active_retriever = retriever or load_retriever(embedder_getter=active_estimator._get_embedder)
+    runners = build_node_runners(active_key_pool, retriever=active_retriever)
+    executor = DAGExecutor(
+        node_runners=runners, default_timeout=float(settings.provider_timeout_seconds)
     )
     planner = PathwayPlanner()
     conf_engine = ConfidenceEngine(
@@ -330,7 +342,7 @@ async def run_system(
 
             orch = NeuroRouteOrchestrator(
                 executor=executor,
-                estimator=estimator,
+                estimator=active_estimator,
                 planner=planner,
                 confidence_engine=conf_engine,
                 controller=controller,
@@ -369,7 +381,8 @@ async def run_system(
         else:
             results = list(await asyncio.gather(*[_eval_one(q) for q in queries]))
     finally:
-        await key_pool.close_all()
+        if owns_key_pool:
+            await active_key_pool.close_all()
 
     summary = summarize_results(results)
     return BenchmarkRun(

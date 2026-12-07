@@ -1,42 +1,75 @@
 import { useState } from "react";
 import { Play, Swords } from "lucide-react";
 import { FOUR_DEMO_QUERIES } from "../data/demoPacks";
-import { routeQuery } from "../lib/api";
+import { routeQuery, type EngineStatus } from "../lib/api";
 import type { PolicyDial, RouteResponse } from "../types/generated";
 
 interface ArenaPageProps {
   policy: PolicyDial;
+  engineStatus?: EngineStatus;
 }
 
-export function ArenaPage({ policy }: ArenaPageProps) {
+export function ArenaPage({ policy, engineStatus }: ArenaPageProps) {
   const [query, setQuery] = useState(FOUR_DEMO_QUERIES[2].query);
   const [running, setRunning] = useState(false);
+  const [replayMode, setReplayMode] = useState(false);
+  const [fallbackNote, setFallbackNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [neuroRes, setNeuroRes] = useState<RouteResponse | null>(null);
   const [fixedRes, setFixedRes] = useState<RouteResponse | null>(null);
+
+  const runPair = async (useReplay: boolean) => {
+    return Promise.all([
+      routeQuery({ query, policy, replay: useReplay }),
+      routeQuery({
+        query,
+        policy: { quality_bias: 1.0 },
+        max_shadow_cost: 0.5,
+        max_escalations: 0,
+        force_template: "T3_large_verify",
+        replay: useReplay,
+      }),
+    ]);
+  };
 
   const runRace = async () => {
     if (!query.trim()) return;
     setRunning(true);
     setError(null);
+    setFallbackNote(null);
     setNeuroRes(null);
     setFixedRes(null);
 
     try {
-      const [nr, fx] = await Promise.all([
-        routeQuery({ query, policy }),
-        routeQuery({
-          query,
-          policy: { quality_bias: 1.0 },
-          max_shadow_cost: 0.5,
-          max_escalations: 0,
-          force_template: "T3_large_verify",
-        }),
-      ]);
-      setNeuroRes(nr);
-      setFixedRes(fx);
+      const [nr, fx] = await runPair(replayMode);
+      const needsReplay =
+        !replayMode &&
+        ((nr.receipt.flags.includes("provider_unavailable") && !nr.receipt.flags.includes("replayed")) ||
+          (fx.receipt.flags.includes("provider_unavailable") && !fx.receipt.flags.includes("replayed")));
+      if (needsReplay) {
+        const [rNr, rFx] = await runPair(true);
+        setFallbackNote("Live providers unavailable or rate-limited — displaying Replay: stored real runs.");
+        setNeuroRes(rNr);
+        setFixedRes(rFx);
+      } else {
+        setNeuroRes(nr);
+        setFixedRes(fx);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Arena race failed");
+      const msg = err instanceof Error ? err.message : "Arena race failed";
+      const isAuthOrValidation = /\(400\)|\(401\)|\(409\)|\(413\)/.test(msg);
+      if (!replayMode && !isAuthOrValidation) {
+        try {
+          const [rNr, rFx] = await runPair(true);
+          setFallbackNote("Live providers unavailable or rate-limited — displaying Replay: stored real runs.");
+          setNeuroRes(rNr);
+          setFixedRes(rFx);
+          return;
+        } catch {
+          // Surface original error if Replay is also unreachable
+        }
+      }
+      setError(msg);
     } finally {
       setRunning(false);
     }
@@ -50,17 +83,34 @@ export function ArenaPage({ policy }: ArenaPageProps) {
   const fxLat = fixedRes?.receipt.totals.latency_ms ?? 0;
   const maxLat = Math.max(nrLat, fxLat, 1);
 
-  const costDiffPct =
-    fxCost > 0 ? (((fxCost - nrCost) / fxCost) * 100).toFixed(1) : "0.0";
-  const latDiffPct =
-    fxLat > 0 ? (((fxLat - nrLat) / fxLat) * 100).toFixed(1) : "0.0";
+  const costDiff = fxCost > 0 ? ((fxCost - nrCost) / fxCost) * 100 : 0;
+  const latDiff = fxLat > 0 ? ((fxLat - nrLat) / fxLat) * 100 : 0;
+  const costDeltaLabel =
+    costDiff >= 0 ? `${costDiff.toFixed(1)}% cheaper` : `+${Math.abs(costDiff).toFixed(1)}% cost`;
+  const latDeltaLabel =
+    latDiff >= 0 ? `${latDiff.toFixed(1)}% faster` : `+${Math.abs(latDiff).toFixed(1)}% slower`;
 
   return (
     <div className="space-y-4">
       <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
-        <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-          <Swords className="h-4 w-4 text-amber-400" aria-hidden="true" />
-          Side-by-Side Arena · NeuroRoute vs Fixed High-Compute Pipeline (B3)
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+            <Swords className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            Side-by-Side Arena · NeuroRoute vs Fixed High-Compute Pipeline (B3)
+          </div>
+          <button
+            type="button"
+            aria-pressed={replayMode}
+            onClick={() => setReplayMode((v) => !v)}
+            className={`rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+              replayMode
+                ? "border-amber-500/70 bg-amber-500/15 text-amber-300"
+                : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            }`}
+            title="Compare stored NeuroRoute vs B3 runs from /bench/results"
+          >
+            {replayMode ? "REPLAY: ON" : "Replay Stored"}
+          </button>
         </div>
         <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
           <input
@@ -81,6 +131,11 @@ export function ArenaPage({ policy }: ArenaPageProps) {
             {running ? "Racing..." : "Run Race"}
           </button>
         </div>
+        {running && engineStatus === "waking" && (
+          <div className="mt-2 font-mono text-[11px] text-amber-300">
+            Cloud free-tier engine is waking up (~30–50s on first request)...
+          </div>
+        )}
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {FOUR_DEMO_QUERIES.map((dq) => (
             <button
@@ -115,14 +170,19 @@ export function ArenaPage({ policy }: ArenaPageProps) {
 
       {(neuroRes || fixedRes) && (
         <>
-          {(neuroRes?.receipt.flags.includes("replayed") ||
+          {(fallbackNote ||
+            neuroRes?.receipt.flags.includes("replayed") ||
             fixedRes?.receipt.flags.includes("replayed")) && (
             <div
               role="status"
               className="rounded border border-amber-500/60 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
             >
-              Live providers unavailable or rate-limited — displaying{" "}
-              <span className="font-mono font-semibold uppercase">Replay: stored real runs</span>.
+              {fallbackNote ?? (
+                <>
+                  Displaying{" "}
+                  <span className="font-mono font-semibold uppercase">Replay: stored real runs</span>.
+                </>
+              )}
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -131,7 +191,7 @@ export function ArenaPage({ policy }: ArenaPageProps) {
                 <span className="font-semibold uppercase text-[var(--text-secondary)]">
                   Shadow Cost Race (list prices)
                 </span>
-                <span className="text-teal-300">{costDiffPct}% delta</span>
+                <span className="text-teal-300">{costDeltaLabel}</span>
               </div>
               <div className="mt-3 space-y-3 font-mono text-xs tabular-nums">
                 <div>
@@ -166,7 +226,7 @@ export function ArenaPage({ policy }: ArenaPageProps) {
                 <span className="font-semibold uppercase text-[var(--text-secondary)]">
                   Latency Race
                 </span>
-                <span className="text-amber-300">{latDiffPct}% delta</span>
+                <span className="text-amber-300">{latDeltaLabel}</span>
               </div>
               <div className="mt-3 space-y-3 font-mono text-xs tabular-nums">
                 <div>

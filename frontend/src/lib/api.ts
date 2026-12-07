@@ -82,9 +82,84 @@ export interface RouterStateResponse {
   providers: ProviderStatus[];
 }
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API_BASE}/health`);
-  if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
+export type EngineStatus = "checking" | "online" | "waking" | "offline";
+
+export async function parseHttpError(res: Response, fallbackPrefix: string): Promise<string> {
+  const raw = await res.text().catch(() => "");
+  let detail = "";
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string };
+    if (parsed.detail) detail = parsed.detail;
+  } catch {
+    const trimmed = raw.trim();
+    if (trimmed && !trimmed.startsWith("<!") && !trimmed.startsWith("<html")) {
+      detail = trimmed.slice(0, 240);
+    }
+  }
+  if (res.status === 429) {
+    return `Provider/demo rate limit reached (429)${detail ? `: ${detail}` : ""}. Use Replay Stored or retry shortly.`;
+  }
+  if (res.status === 502 || res.status === 503) {
+    return `Cloud engine is waking up or restarting (HTTP ${res.status}). Retry in a few seconds or use Replay Stored.`;
+  }
+  if (res.status === 504 || res.status === 408) {
+    return `Request timed out (HTTP ${res.status})${detail ? `: ${detail}` : ""}. Retry or use Replay Stored.`;
+  }
+  return `${fallbackPrefix} (${res.status})${detail ? `: ${detail}` : ""}`;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 60000
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Request timed out — cloud engine may be waking up. Retry or use Replay Stored.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchJsonGet<T>(
+  path: string,
+  errorLabel: string,
+  attempts = 3,
+  timeoutMs = 20000
+): Promise<T> {
+  let lastError: Error | null = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE}${path}`, { headers: authHeaders() }, timeoutMs);
+      if (res.ok) {
+        return (await res.json()) as T;
+      }
+      const msg = await parseHttpError(res, errorLabel);
+      lastError = new Error(msg);
+      if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+        throw lastError;
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(errorLabel);
+      const isAuthOrClient = /\(40[0-9]\)|\(413\)|\(404\)/.test(lastError.message);
+      if (isAuthOrClient) throw lastError;
+    }
+    if (i < attempts - 1) {
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+  throw lastError ?? new Error(errorLabel);
+}
+
+export async function fetchHealth(timeoutMs = 15000): Promise<HealthResponse> {
+  const res = await fetchWithTimeout(`${API_BASE}/health`, {}, timeoutMs);
+  if (!res.ok) throw new Error(await parseHttpError(res, "Health check failed"));
   return res.json() as Promise<HealthResponse>;
 }
 
@@ -99,42 +174,32 @@ export async function routeQuery(payload: {
   force_template?: string;
   replay?: boolean;
 }): Promise<RouteResponse> {
-  const res = await fetch(`${API_BASE}/api/route`, {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({
-      messages: [{ role: "user", content: payload.query }],
-      request_id: payload.request_id,
-      policy: payload.policy,
-      persona: payload.persona,
-      force_template: payload.force_template,
-      replay: payload.replay ?? false,
-      budget:
-        payload.max_shadow_cost !== undefined
-          ? {
-              max_shadow_cost: payload.max_shadow_cost,
-              max_latency_ms: payload.max_latency_ms ?? 15000,
-              max_escalations: payload.max_escalations ?? 2,
-            }
-          : undefined,
-    }),
-  });
+  const res = await fetchWithTimeout(
+    `${API_BASE}/api/route`,
+    {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        messages: [{ role: "user", content: payload.query }],
+        request_id: payload.request_id,
+        policy: payload.policy,
+        persona: payload.persona,
+        force_template: payload.force_template,
+        replay: payload.replay ?? false,
+        budget:
+          payload.max_shadow_cost !== undefined
+            ? {
+                max_shadow_cost: payload.max_shadow_cost,
+                max_latency_ms: payload.max_latency_ms ?? 15000,
+                max_escalations: payload.max_escalations ?? 2,
+              }
+            : undefined,
+      }),
+    },
+    75000
+  );
   if (!res.ok) {
-    const raw = await res.text();
-    let detail = raw;
-    try {
-      const parsed = JSON.parse(raw) as { detail?: string };
-      if (parsed.detail) detail = parsed.detail;
-    } catch {
-      // Keep raw text when response is not JSON
-    }
-    if (res.status === 429) {
-      throw new Error(`Provider/demo rate limit reached (429): ${detail}. Use Replay Stored Run or retry shortly.`);
-    }
-    if (res.status === 504 || res.status === 408) {
-      throw new Error(`Request timed out (${res.status}): ${detail}. Try Replay Stored Run mode.`);
-    }
-    throw new Error(`Route request failed (${res.status}): ${detail}`);
+    throw new Error(await parseHttpError(res, "Route request failed"));
   }
   return res.json() as Promise<RouteResponse>;
 }
@@ -172,83 +237,79 @@ export async function submitFeedback(
   requestId: string,
   rating: "up" | "down"
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/feedback`, {
+  const res = await fetchWithTimeout(`${API_BASE}/api/feedback`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ request_id: requestId, rating }),
   });
-  if (!res.ok) throw new Error(`Feedback failed: ${res.status}`);
+  if (!res.ok) throw new Error(await parseHttpError(res, "Feedback failed"));
 }
 
 export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
-  const res = await fetch(`${API_BASE}/api/policy`, {
+  const res = await fetchWithTimeout(`${API_BASE}/api/policy`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(policy),
   });
-  if (!res.ok) throw new Error(`Policy update failed: ${res.status}`);
+  if (!res.ok) throw new Error(await parseHttpError(res, "Policy update failed"));
   const data = (await res.json()) as { policy: PolicyDial };
   return data.policy;
 }
 
 export async function fetchRouterState(): Promise<RouterStateResponse> {
-  const res = await fetch(`${API_BASE}/api/router/state`, { headers: authHeaders() });
-  if (!res.ok) throw new Error(`Router state failed: ${res.status}`);
-  return res.json() as Promise<RouterStateResponse>;
+  return fetchJsonGet<RouterStateResponse>("/api/router/state", "Router state failed");
 }
 
 export async function fetchBenchRuns(): Promise<BenchmarkRunSummary[]> {
-  const res = await fetch(`${API_BASE}/api/bench/runs`, { headers: authHeaders() });
-  if (!res.ok) throw new Error(`Bench runs failed: ${res.status}`);
-  return res.json() as Promise<BenchmarkRunSummary[]>;
+  return fetchJsonGet<BenchmarkRunSummary[]>("/api/bench/runs", "Bench runs failed");
 }
 
 export async function fetchBenchRunDetail(filename: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/api/bench/runs/${encodeURIComponent(filename)}`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`Bench detail failed: ${res.status}`);
-  return res.json() as Promise<Record<string, unknown>>;
+  return fetchJsonGet<Record<string, unknown>>(
+    `/api/bench/runs/${encodeURIComponent(filename)}`,
+    "Bench detail failed"
+  );
 }
 
 export async function fetchBenchRunAnalysis(filename: string): Promise<BenchRunAnalysis> {
-  const res = await fetch(`${API_BASE}/api/bench/runs/${encodeURIComponent(filename)}/analysis`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`Bench analysis failed: ${res.status}`);
-  return res.json() as Promise<BenchRunAnalysis>;
+  return fetchJsonGet<BenchRunAnalysis>(
+    `/api/bench/runs/${encodeURIComponent(filename)}/analysis`,
+    "Bench analysis failed"
+  );
 }
 
 export async function fetchReceiptShareToken(requestId: string): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}/share`, {
+  const res = await fetchWithTimeout(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}/share`, {
     headers: authHeaders(),
   });
-  if (!res.ok) throw new Error(`Share link generation failed: ${res.status}`);
+  if (!res.ok) throw new Error(await parseHttpError(res, "Share link generation failed"));
   const data = (await res.json()) as { share_token: string };
   return data.share_token;
 }
 
 export async function fetchReceiptById(requestId: string, token?: string): Promise<RouteResponse> {
   const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-  const res = await fetch(`${API_BASE}/api/receipts/${encodeURIComponent(requestId)}${qs}`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`Receipt lookup failed: ${res.status}`);
-  return res.json() as Promise<RouteResponse>;
+  return fetchJsonGet<RouteResponse>(
+    `/api/receipts/${encodeURIComponent(requestId)}${qs}`,
+    "Receipt lookup failed"
+  );
 }
 
 export async function triggerLiveBench(
   systemId: string,
   maxQueries = 5
 ): Promise<BenchmarkRunSummary> {
-  const res = await fetch(`${API_BASE}/api/bench/run`, {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ system_id: systemId, split: "val", max_queries: maxQueries }),
-  });
+  const res = await fetchWithTimeout(
+    `${API_BASE}/api/bench/run`,
+    {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ system_id: systemId, split: "val", max_queries: maxQueries }),
+    },
+    90000
+  );
   if (!res.ok) {
-    const msg = await res.text();
-    throw new Error(`Live bench failed (${res.status}): ${msg}`);
+    throw new Error(await parseHttpError(res, "Live bench failed"));
   }
   return res.json() as Promise<BenchmarkRunSummary>;
 }
@@ -261,11 +322,11 @@ export async function uploadMediaFile(file: File): Promise<{
 }> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/upload`, {
+  const res = await fetchWithTimeout(`${API_BASE}/api/upload`, {
     method: "POST",
     headers: authHeaders(),
     body: form,
   });
-  if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+  if (!res.ok) throw new Error(await parseHttpError(res, "Upload failed"));
   return res.json();
 }

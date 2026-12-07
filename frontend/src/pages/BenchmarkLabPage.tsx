@@ -21,6 +21,7 @@ import {
   fetchBenchRuns,
   triggerLiveBench,
   type BenchRunAnalysis,
+  type EngineStatus,
 } from "../lib/api";
 import type { BenchmarkRunSummary } from "../types/generated";
 
@@ -42,7 +43,12 @@ function shortRunLabel(systemId: string, split: string): string {
   return split !== "test" ? `${base} (${split})` : base;
 }
 
-export function BenchmarkLabPage() {
+interface BenchmarkLabPageProps {
+  wakeEpoch?: number;
+  engineStatus?: EngineStatus;
+}
+
+export function BenchmarkLabPage({ wakeEpoch = 0, engineStatus }: BenchmarkLabPageProps) {
   const [runs, setRuns] = useState<BenchmarkRunSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [runningLive, setRunningLive] = useState(false);
@@ -88,7 +94,7 @@ export function BenchmarkLabPage() {
 
   useEffect(() => {
     loadRuns();
-  }, [loadRuns]);
+  }, [loadRuns, wakeEpoch]);
 
   const handleRunSample = async () => {
     setRunningLive(true);
@@ -231,15 +237,33 @@ export function BenchmarkLabPage() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded border border-orange-500/50 bg-orange-500/10 p-3 text-xs text-orange-200">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-orange-500/50 bg-orange-500/10 p-3 text-xs text-orange-200"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadRuns}
+            className="rounded border border-orange-400/50 px-2.5 py-1 font-mono text-[11px] hover:bg-orange-500/20"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {visibleRuns.length === 0 ? (
-        <div className="rounded border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] p-8 text-center text-sm text-[var(--text-secondary)]">
-          No stored benchmark runs found in <code className="text-amber-300">/bench/results/</code>.
+      {loading && visibleRuns.length === 0 ? (
+        <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-8 text-center font-mono text-xs text-[var(--text-secondary)]">
+          {engineStatus === "waking"
+            ? "Waking cloud benchmark engine (~30–50s on free-tier cold start)..."
+            : "Loading stored benchmark runs (/bench/results)..."}
         </div>
+      ) : visibleRuns.length === 0 ? (
+        !error && (
+          <div className="rounded border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] p-8 text-center text-sm text-[var(--text-secondary)]">
+            No stored benchmark runs found in <code className="text-amber-300">/bench/results/</code>.
+          </div>
+        )
       ) : (
         <>
           {headlineAvailable && (

@@ -16,6 +16,7 @@ import type { BanditState, PolicyDial } from "../types/generated";
 interface SelfOptimizePageProps {
   policy: PolicyDial;
   onPolicyChange: (p: PolicyDial) => void;
+  wakeEpoch?: number;
 }
 
 interface DriftPoint {
@@ -25,7 +26,7 @@ interface DriftPoint {
   confidence: number;
 }
 
-export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePageProps) {
+export function SelfOptimizePage({ policy, onPolicyChange, wakeEpoch = 0 }: SelfOptimizePageProps) {
   const [bandit, setBandit] = useState<BanditState | null>(null);
   const [loadingState, setLoadingState] = useState(true);
   const [driftRunning, setDriftRunning] = useState(false);
@@ -33,6 +34,7 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
   const [error, setError] = useState<string | null>(null);
 
   const loadState = async () => {
+    setError(null);
     try {
       const st = await fetchRouterState();
       setBandit(st.bandit);
@@ -45,7 +47,7 @@ export function SelfOptimizePage({ policy, onPolicyChange }: SelfOptimizePagePro
 
   useEffect(() => {
     loadState();
-  }, []);
+  }, [wakeEpoch]);
 
   const handleDialChange = async (val: number) => {
     const next = { quality_bias: val };

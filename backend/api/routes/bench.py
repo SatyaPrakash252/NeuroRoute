@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.api.deps import get_app_state
 from backend.core.confidence import compute_ece, compute_reliability_diagram
 from backend.core.config import DATASETS_DIR, RESULTS_DIR, get_git_commit
 from backend.core.types import BenchmarkRun
@@ -153,12 +154,16 @@ async def trigger_live_bench(req: LiveBenchRequest) -> dict[str, Any]:
 
     from bench.scripts.run_benchmark import run_system
 
+    state = get_app_state()
     try:
         run: BenchmarkRun = await run_system(
             system_id=req.system_id,
             split=req.split,
             max_queries=req.max_queries,
             concurrency=2,
+            retriever=state.retriever,
+            estimator=state.estimator,
+            key_pool=state.key_pool,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

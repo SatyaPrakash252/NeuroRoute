@@ -14,6 +14,7 @@ ENV MALLOC_ARENA_MAX=2
 ENV OMP_NUM_THREADS=1
 ENV OPENBLAS_NUM_THREADS=1
 ENV ORT_INTRA_OP_NUM_THREADS=1
+ENV TOKENIZERS_PARALLELISM=false
 
 # Bake MiniLM ONNX embedding weights into the image to eliminate cold-start downloads
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='sentence-transformers/all-MiniLM-L6-v2', threads=1)"
@@ -21,9 +22,9 @@ RUN python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='se
 COPY backend /app/backend
 COPY bench /app/bench
 
-# Precompute 1.5MB normalized RAG passage vectors at build time so 512MB runtime stays OOM-free
-RUN python -c "from backend.api.deps import AppState; s = AppState(); s._warmup_sync()"
+# Pre-verify 992-passage FAISS index load using baked rag_vectors.npy (~3s at build, zero runtime OOM)
+RUN python -c "from backend.api.deps import AppState; s = AppState(); s._warmup_sync(); assert len(s.retriever._passages) == 992"
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "uvicorn backend.api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn backend.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 30"]

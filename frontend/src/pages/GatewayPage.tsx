@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Plug, Send } from "lucide-react";
-import { authHeaders, fetchHealth, type HealthResponse } from "../lib/api";
+import { authHeaders, fetchHealth, parseHttpError, type HealthResponse } from "../lib/api";
 
 const RUNTIME_API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const SNIPPET_ORIGIN =
   typeof window !== "undefined" ? window.location.origin : "http://localhost:5173";
+const GATEWAY_ORIGIN = RUNTIME_API_BASE || SNIPPET_ORIGIN;
 
-export function GatewayPage() {
+interface GatewayPageProps {
+  wakeEpoch?: number;
+}
+
+export function GatewayPage({ wakeEpoch = 0 }: GatewayPageProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [prompt, setPrompt] = useState("Explain why circuit breakers matter in 1 sentence.");
   const [reply, setReply] = useState<string | null>(null);
@@ -17,16 +22,17 @@ export function GatewayPage() {
   const [copiedTab, setCopiedTab] = useState<string | null>(null);
 
   useEffect(() => {
+    setHealthError(null);
     fetchHealth()
       .then(setHealth)
       .catch((err) => setHealthError(err instanceof Error ? err.message : "Health check failed"));
-  }, []);
+  }, [wakeEpoch]);
 
   const escapedPrompt = JSON.stringify(prompt);
   const pythonSnippet = `from openai import OpenAI
 
 client = OpenAI(
-    base_url="${SNIPPET_ORIGIN}/v1",
+    base_url="${GATEWAY_ORIGIN}/v1",
     api_key="neuroroute-demo",
 )
 
@@ -36,7 +42,7 @@ resp = client.chat.completions.create(
 )
 print(resp.choices[0].message.content)`;
 
-  const curlSnippet = `curl -i ${SNIPPET_ORIGIN}/v1/chat/completions \\
+  const curlSnippet = `curl -i ${GATEWAY_ORIGIN}/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{"model":"neuroroute-auto","messages":[{"role":"user","content":${escapedPrompt}}]}'`;
 
@@ -60,8 +66,7 @@ print(resp.choices[0].message.content)`;
       });
       setHeaders(h);
       if (!res.ok) {
-        const errText = await res.text();
-        setError(`Gateway request failed (${res.status}): ${errText}`);
+        setError(await parseHttpError(res, "Gateway request failed"));
         return;
       }
       const data = await res.json();
