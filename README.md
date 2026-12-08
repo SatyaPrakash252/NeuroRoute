@@ -6,7 +6,9 @@
 
 **SpectoV National Hackathon SNH'26 · AI Track · Problem SNH-AI-02**
 
-> **[Submission Deck (PDF)](deck/NeuroRoute_SNH26.pdf)** · **[Deploy Guide (`render.yaml` / `netlify.toml`)](DEPLOY.md)** · **[Benchmarks (`N = 30`)](bench/reports/SUMMARY.md)** · **[Limitations](docs/LIMITATIONS.md)**
+> **[Live Web Demo](https://neuroroute-snh26.netlify.app)** · **[Submission Deck (PDF)](deck/NeuroRoute_SNH26.pdf)** · **[Deploy Guide (`render.yaml` / `netlify.toml`)](DEPLOY.md)** · **[Benchmarks (`N = 30`)](bench/reports/SUMMARY.md)** · **[Limitations](docs/LIMITATIONS.md)**
+>
+> *(Live UI runs on Netlify + Render Free Tier Docker; first request after idle wakes the API container (~30–50s), with automatic labelled **Replay Stored** fallback if upstream free-tier quotas throttle.)*
 
 Production LLM applications waste money and latency by running every prompt through the same fixed pipeline—sending trivial greetings to expensive reasoning models while skipping verification on medical or legal queries. **NeuroRoute** solves this by inspecting each request in ~6 ms (FastEmbed MiniLM + surface heuristics), planning a typed execution DAG (`retrieve ∥ tool → llm → verify` across templates `T0`–`T4`), running a calibrated confidence check (`Platt + Isotonic`) that triggers Value-of-Computation escalation or safe abstention, and adapting online via a contextual LinUCB bandit—exposed through both a drop-in OpenAI-compatible `/v1/chat/completions` gateway and an instrument-panel console.
 
@@ -73,7 +75,7 @@ docker compose up --build   # Frontend + Nginx proxy at http://localhost:5173
 
 ## Verification & Quality Gates
 
-- **Backend**: `83` pytest tests passing at `91.05%` coverage of `backend/core/` (security, IDOR, prompt injection, failure injection, CORS headers, Replay fallback, SQLite, circuit breakers); `mypy` (`46` files, 0 issues); `ruff check` & `ruff format --check` (`69` files, 0 issues).
+- **Backend**: `88` pytest tests passing at `91.09%` coverage of `backend/core/` (security, IDOR, prompt injection, failure injection, CORS headers, INT8 ONNX/NumPy RAG fallback, Replay fallback, SQLite, circuit breakers); `mypy` (`47` files, 0 issues); `ruff check` & `ruff format --check` (`67` files, 0 issues).
 - **Frontend**: `eslint`, `tsc --noEmit`, `vitest` (`2` tests), production `vite build`, and `npm audit --omit=dev` (`0` vulnerabilities).
 - **Presentation**: [`deck/NeuroRoute_SNH26.pdf`](deck/NeuroRoute_SNH26.pdf) (`11` slides built reproducibly from `/bench/results`, `neuroroute.db`, and `git log` via [`deck/build.py`](deck/build.py); sources mapped in [`deck/SOURCES.md`](deck/SOURCES.md)).
 

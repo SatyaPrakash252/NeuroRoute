@@ -21,10 +21,10 @@ Every metric, token count, latency, dollar figure, dataset count, model ID, comm
 
 ## S4 — Built During Hackathon & Tech Stack
 
-- **Modules Built**: Observed directory listing of `backend/core/`, `backend/nodes/`, `backend/api/`, `frontend/src/`, `bench/`.
-- **Test Metrics (`83 pytest`, `91.05%` core coverage, `2 vitest`)**: Measured after all code/test updates (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
-- **Git Commit Activity (`39` commits Dec 1–6; `48` total incl. Nov 27 baseline & Dec 7 doc updates, at deck build time)**: `git log --format="%ad" --date=short` prior to the final deck commit (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 15; plus `2026-11-27`: 5 baseline and post-window submission prep).
-- **Third-Party Libraries & Free APIs**: `pyproject.toml`, `frontend/package.json`, `docs/DISCLOSURE.md`.
+- **Modules Built**: Observed directory listing of `backend/core/`, `backend/nodes/`, `backend/api/`, `frontend/src/`, `bench/`, plus `render.yaml` / `netlify.toml` deployment config.
+- **Test Metrics (`88 pytest`, `91.09%` core coverage, `2 vitest`)**: Measured after all code/test updates (`python -m pytest tests/ --cov=backend/core --cov-fail-under=80` and `cd frontend && npm run test`).
+- **Git Commit Activity (`39` commits Dec 1–6; dynamic total repo count at deck build time)**: `git log --format="%ad" --date=short` (`2026-12-01`: 2, `2026-12-02`: 3, `2026-12-03`: 0, `2026-12-04`: 3, `2026-12-05`: 16, `2026-12-06`: 15; plus Nov 27 baseline and Dec 7–8 deployment polish).
+- **Third-Party Libraries & Free APIs**: `pyproject.toml`, `backend/requirements-prod.txt`, `frontend/package.json`, `docs/DISCLOSURE.md`.
 
 ## S5 — AI Approach & Components
 
@@ -63,7 +63,7 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 - **Dataset Splits & Licences**: `bench/datasets/splits/{train,val,test}.jsonl` (`280/140/140` verified line counts + `docs/DISCLOSURE.md` licences).
 - **Router Training Details**: `bench/artifacts/msp_labels.json` (`30` train records), `bench/artifacts/router_model.json` (`LogisticRegression`, `399` features). Fitting `ComplexityEstimator.fit(...)` in an isolated temp script yielded `train_accuracy = 0.90`, `cv_accuracy = 0.90`, warm fit time **`11.6784 s`** (`14.5351 s` incl. cold FastEmbed init). *(Prior online MSP API oracle trial wall time was not logged during Nov 27 generation.)*
 - **Calibrator Fit Timing**: `bench/artifacts/calibrator.json` (`val ECE = 0.0017`), `ConfidenceEngine.fit_calibrator` (`N=140`) measured at **`0.0489 s`** in isolated temp run.
-- **Dev Hardware**: `Get-CimInstance Win32_Processor / Win32_ComputerSystem / Win32_VideoController` (`12th Gen Intel(R) Core(TM) i5-12500H`, `16` logical processors, `16,781,885,440` bytes = `15.6 GiB` / `16 GB` RAM, `Intel(R) Iris(R) Xe Graphics` only, no discrete GPU). Cloud host RAM reported as `not measured`.
+- **Dev Hardware**: `Get-CimInstance Win32_Processor / Win32_ComputerSystem / Win32_VideoController` (`12th Gen Intel(R) Core(TM) i5-12500H`, `16` logical processors, `16,781,885,440` bytes = `15.6 GiB` / `16 GB` RAM, `Intel(R) Iris(R) Xe Graphics` only, no discrete GPU). Production runtime RSS measured locally at `145.6 MB` post-warmup / `154.1 MB` peak (`WS=154.0 MB`, `Priv=153.8 MB`) targeting Render `512 MB` Free tier.
 
 ## S9 — AI Checklist 2/3
 
@@ -80,5 +80,5 @@ All `N = 30` matched test metrics (`git_commit = 6b2c8a5`, bootstrap `B = 10,000
 
 ## S11 — Closing Links & Honest Limitations
 
-- **QR Codes (`deck/assets/qr_repo.png`, `deck/assets/qr_video.png`)**: Generated from `https://github.com/SatyaPrakash252/NeuroRoute` and the user-specified `VIDEO_URL` placeholder (awaiting uploaded link).
+- **QR Codes (`deck/assets/qr_repo.png`, `deck/assets/qr_live_demo.png`)**: Generated from `https://github.com/SatyaPrakash252/NeuroRoute` and `https://neuroroute-snh26.netlify.app` (or `NEUROROUTE_DEMO_VIDEO_URL` if set).
 - **Honest Limits**: `docs/LIMITATIONS.md` items 1–8.

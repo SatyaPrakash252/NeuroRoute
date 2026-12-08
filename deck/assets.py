@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import collections
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -347,7 +348,7 @@ def generate_commit_chart(out_path: Path, sans: str, mono: str) -> dict[str, int
     ax.set_yticks([0, 8, 16])
     ax.tick_params(colors=TEXT_SECONDARY, labelsize=8.5)
     ax.set_title(
-        f"GIT COMMIT ACTIVITY DEC 1\u20136 ({sum(vals)} COMMITS IN WINDOW · {sum(counts.values())} TOTAL INCL. NOV 27 BASELINE)",
+        f"GIT COMMIT ACTIVITY DEC 1\u20136 ({sum(vals)} COMMITS IN WINDOW \u00b7 {sum(counts.values())} TOTAL REPO COMMITS)",
         loc="left",
         color=TEXT_SECONDARY,
         fontsize=8.5,
@@ -390,7 +391,13 @@ def generate_all() -> dict:
     generate_latency_chart(runs, CHARTS_DIR / "latency_p50_p95.png", sans, mono)
     commits = generate_commit_chart(CHARTS_DIR / "commits_dec1_6.png", sans, mono)
     make_qr("https://github.com/SatyaPrakash252/NeuroRoute", ASSETS_DIR / "qr_repo.png")
-    make_qr("VIDEO_URL", ASSETS_DIR / "qr_video.png")
+    make_qr("https://neuroroute-snh26.netlify.app", ASSETS_DIR / "qr_live_demo.png")
+    video_url = os.environ.get("NEUROROUTE_DEMO_VIDEO_URL", "").strip()
+    old_video_qr = ASSETS_DIR / "qr_video.png"
+    if video_url:
+        make_qr(video_url, old_video_qr)
+    elif old_video_qr.exists():
+        old_video_qr.unlink()
     old_qr = ASSETS_DIR / "qr_demo_script.png"
     if old_qr.exists():
         old_qr.unlink()

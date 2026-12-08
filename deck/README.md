@@ -46,4 +46,4 @@ Running `deck/build.py`:
 | S8 | AI Checklist 1/3 | `backend/tiers.yaml`, `bench/datasets/splits/*.jsonl`, `bench/artifacts/*.json`, isolated CPU timing script |
 | S9 | AI Checklist 2/3 | `neuroroute.db` (`#42`, `ui_mx65igh0`, `#38`), `bench/results/20261127_190408_6b2c8a5_B*_test.json` |
 | S10 | AI Checklist 3/3 | `backend/nodes/retrieve.py`, `bench/datasets/rag_corpus.json`, `backend/core/{confidence,controller,bandit}.py`, `backend/api/routes/upload.py` |
-| S11 | Closing Links & Limits | GitHub repo `SatyaPrakash252/NeuroRoute`, `VIDEO_URL` (`assets/qr_video.png`), `docs/LIMITATIONS.md` |
+| S11 | Closing Links & Limits | Live app `neuroroute-snh26.netlify.app` (`qr_live_demo.png`), GitHub `SatyaPrakash252/NeuroRoute`, `docs/LIMITATIONS.md` |

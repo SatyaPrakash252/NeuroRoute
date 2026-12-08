@@ -715,7 +715,7 @@ def build_s2(prs: Presentation, data: dict[str, Any]) -> None:
             0.55,
             3.85,
             C_TEAL,
-            "TARGET USERS",
+            "TARGET USERS / STAKEHOLDERS",
             "AI app teams, cost-constrained orgs, support & triage desks.",
         ),
         (
@@ -849,7 +849,7 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
         h2,
         "ASYNC DAG EXECUTOR",
         "retrieve | tool -> LLM tiers -> V",
-        "FAISS + AST calc + T1..T3 + Verifier",
+        "NumPy/FAISS + AST calc + T1..T3 + V",
         C_TEAL,
     )
     _draw_arrow_h(sl, 4.10, y2 + h2 / 2, 4.46, C_TEAL)
@@ -933,19 +933,19 @@ def build_s3(prs: Presentation, data: dict[str, Any]) -> None:
             0.55,
             C_TEAL,
             'EASY #42 · "Say hi"',
-            f"T1_small -> {easy['latency_ms']:.0f} ms · ${easy['shadow_cost']:.5f} · 83%",
+            f"T1_small -> {easy['latency_ms']:.0f} ms\n${easy['shadow_cost']:.5f} · 83% conf",
         ),
         (
             4.65,
             C_AMBER,
             'MOD+ESC #30 · "Pulp Fiction"',
-            f"ret->T2->T3->T4+V -> {mod['latency_ms']:.0f} ms · ${mod['shadow_cost']:.5f} · 99%",
+            f"ret->T2->T3->T4+V -> {mod['latency_ms']:.0f} ms\n${mod['shadow_cost']:.5f} · 99% conf",
         ),
         (
             8.85,
             C_RISK,
             'HIGH-RISK #38 · "Chest pain"',
-            f"T3 -> Verify(V) -> {hr['latency_ms']:.0f} ms · ${hr['shadow_cost']:.5f} · 99%",
+            f"T3 -> Verify(V) -> {hr['latency_ms']:.0f} ms\n${hr['shadow_cost']:.5f} · 99% conf",
         ),
     ]
     for x, acc, hdr, stats in examples:
@@ -1021,7 +1021,7 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
             ],
             [
                 ("ui+qa/ ", F_MONO, 15, C_TEXT_SECONDARY, True),
-                ("6-tab React UI, 83 pytest (91.1% cov)", F_SANS, 20, C_TEXT_PRIMARY, False),
+                ("6-tab React UI, 88 pytest (91.1% cov)", F_SANS, 20, C_TEXT_PRIMARY, False),
             ],
         ],
         space_after_pt=6.0,
@@ -1050,11 +1050,11 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         [
             [
                 ("API:  ", F_MONO, 15, C_TEAL_TEXT, True),
-                ("Python 3.12, FastAPI, Pydantic v2, aiosqlite", F_SANS, 20, C_TEXT_PRIMARY, False),
+                ("Python 3.12, FastAPI, Pydantic, SQLite", F_SANS, 20, C_TEXT_PRIMARY, False),
             ],
             [
                 ("ML:   ", F_MONO, 15, C_AMBER_TEXT, True),
-                ("FastEmbed MiniLM, FAISS, sklearn, LightGBM", F_SANS, 20, C_TEXT_PRIMARY, False),
+                ("INT8 MiniLM ONNX, NumPy, sklearn", F_SANS, 20, C_TEXT_PRIMARY, False),
             ],
             [
                 ("UI:   ", F_MONO, 15, C_TEXT_SECONDARY, True),
@@ -1090,7 +1090,7 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
         6.34,
         12.23,
         0.38,
-        "Developed with AI-assisted tooling (Google Antigravity); all design decisions, evaluation and verification by the author.",
+        "Deployed on Render Docker + Netlify SPA. Developed with AI-assisted tooling (Google Antigravity); design, eval & QA by the author.",
         font=F_MONO,
         size=14,
         color=C_TEXT_SECONDARY,
@@ -1099,8 +1099,8 @@ def build_s4(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 4, 11, active_section=3)
     set_notes(
         sl,
-        f"Slide 4 breaks down the modules shipped during December 1-6 ({data['commits_dec1_6']} commits in the window: {vals_str}; {data['commits_total']} total including Nov 27 baseline) "
-        "and the strictly verified third-party dependencies. Choosing FastEmbed ONNX and FAISS-cpu avoids PyTorch bloat so CPU inference remains fast, supported by 83 pytest tests at 91.05% "
+        f"Slide 4 breaks down the modules shipped during December 1-6 ({data['commits_dec1_6']} commits in the window: {vals_str}; {data['commits_total']} total repo commits) "
+        "and the strictly verified third-party dependencies. Production runs a 23 MB INT8 MiniLM ONNX embedder plus vectorized NumPy/FAISS RAG so CPU inference fits inside 512 MB Render containers, backed by 88 pytest tests at 91.09% "
         "core coverage and 2 vitest tests. All AI coding assistance via Antigravity is explicitly disclosed.",
     )
 
@@ -1132,13 +1132,13 @@ def build_s5(prs: Presentation, data: dict[str, Any]) -> None:
         (
             "Complexity Estimator",
             "Embeddings + LogReg",
-            "all-MiniLM-L6-v2 + sklearn (399-d)",
+            "INT8 MiniLM ONNX + LogReg (399-d)",
             "Predicts T0-T4 probs, diff & risk (~6.2 ms)",
         ),
         (
             "RAG Retrieval (RAG)",
             "Dense cosine vector search",
-            "FAISS IndexFlatIP + FastEmbed",
+            "NumPy / FAISS + INT8 MiniLM",
             "Top-k=3 chunks over 992 passages (lexical fallback)",
         ),
         (
@@ -1150,7 +1150,7 @@ def build_s5(prs: Presentation, data: dict[str, Any]) -> None:
         (
             "Confidence Calibrator",
             "Platt + Isotonic scaling",
-            "sklearn Logistic + Isotonic",
+            "Platt + Isotonic (NumPy inference)",
             "Normalizes 7 signals (0.84 cap) to [0.01, 0.99]",
         ),
         (
@@ -1421,7 +1421,7 @@ def build_s7(prs: Presentation, data: dict[str, Any]) -> None:
         [
             [
                 (
-                    "EXACT DEMO VIDEO SEQUENCE (SIX CORE BEATS)",
+                    "EXACT DEMO VIDEO SEQUENCE (SIX CORE BEATS) · LIVE: neuroroute-snh26.netlify.app",
                     F_MONO,
                     14,
                     C_AMBER_TEXT,
@@ -1483,7 +1483,7 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
         Inches(4.12),
         Inches(1.66),
     )
-    for c, h in enumerate(["Tier", "Models (tiers.yaml)", "Shadow $/1M"]):
+    for c, h in enumerate(["Tier", "Models (Google / Groq / OR)", "Shadow $/1M"]):
         style_table_cell(
             t1.cell(0, c),
             h,
@@ -1586,7 +1586,7 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
             3.93,
             C_RISK,
             "GPU USED + VRAM / MEMORY",
-            "No GPU. CPU only; inference via free-tier APIs.\nDev: i5-12500H (16 threads), 16 GB RAM (Iris Xe).\nCloud host RAM: not measured.",
+            "No GPU (CPU + free-tier APIs).\nDev: i5-12500H (16t), 16 GB RAM (Iris Xe).\nProd: Render 512 MB (~154 MB local INT8).",
         ),
     ]
     for x, w, acc, hdr, txt in bottom_cols:
@@ -1599,9 +1599,9 @@ def build_s8(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 8, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 8 covers items 1-5 and 8 of the AI Checklist: models mapped to backend/tiers.yaml (plus Groq whisper-large-v3 STT and local RapidOCR/MiniLM documented in DISCLOSURE.md), "
+        "Slide 8 covers items 1-5 and 8 of the AI Checklist: models mapped to backend/tiers.yaml across Google AI Studio, Groq, OpenRouter, and Local ONNX (plus Groq whisper-large-v3 STT and local RapidOCR/MiniLM documented in DISCLOSURE.md), "
         "dataset splits with licences and zero leakage (280 train / 140 val / 140 test), zero LLM fine-tuning (small LogisticRegression router on 30 MSP train records at 90% 3-fold CV plus Platt+Isotonic "
-        "calibrator on val with 0.0017 val ECE), measured CPU fitting time (11.68 s warm / 14.54 s cold router; 0.049 s calibrator), and CPU-only compute specs (Intel i5-12500H, 16 GB RAM, integrated Iris Xe only, cloud RAM not measured).",
+        "calibrator on val with 0.0017 val ECE), measured CPU fitting time (11.68 s warm / 14.54 s cold router; 0.049 s calibrator), and CPU-only compute specs (Intel i5-12500H, 16 GB RAM, integrated Iris Xe only; production targets Render 512 MB Free tier with ~154 MB local INT8 peak).",
     )
 
 
@@ -1731,7 +1731,7 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
         1.46,
         7.50,
         0.28,
-        "EMBEDDING & FAISS VECTOR STORE (LOCAL CPU ONNX)",
+        "EMBEDDING & VECTOR STORE (LOCAL CPU ONNX)",
         font=F_MONO,
         size=14,
         color=C_TEAL_TEXT,
@@ -1747,7 +1747,7 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
             [
                 ("Model & Dim: ", F_MONO, 15, C_TEXT_MUTED, True),
                 (
-                    "all-MiniLM-L6-v2 (FastEmbed ONNX) · 384-d L2-norm",
+                    "all-MiniLM-L6-v2 (INT8 ONNX / FastEmbed) · 384-d",
                     F_SANS,
                     16,
                     C_TEXT_PRIMARY,
@@ -1757,7 +1757,7 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
             [
                 ("Index/Corpus: ", F_MONO, 15, C_TEXT_MUTED, True),
                 (
-                    f"FAISS IndexFlatIP over {data['corpus_count']} HotpotQA chunks (med 81 words)",
+                    f"NumPy cosine / FAISS · {data['corpus_count']} HotpotQA (med 81w)",
                     F_SANS,
                     16,
                     C_TEXT_PRIMARY,
@@ -1767,7 +1767,7 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
             [
                 ("Retrieval:   ", F_MONO, 15, C_TEXT_MUTED, True),
                 (
-                    "top_k=3; cached rag_vectors.npy; XML-escaped tags",
+                    "top_k=3; baked rag_vectors.npy; XML-escaped tags",
                     F_SANS,
                     16,
                     C_TEXT_PRIMARY,
@@ -1928,26 +1928,43 @@ def build_s10(prs: Presentation, data: dict[str, Any]) -> None:
 
 
 def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
-    """S11 [Closing] Real Repo URL, VIDEO_URL + QR, no Local Demo line, 4 Honest Limits."""
+    """S11 [Closing] Real Repo URL, Live Netlify Web Demo QR (plus optional Demo Video env), 4 Honest Limits."""
+    import os
+
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     set_bg(sl)
     add_fade_transition(sl)
     add_header(
         sl,
-        "CLOSING · REPOSITORY, DEMO VIDEO & LIMITS",
+        "CLOSING · LIVE APP, REPOSITORY & LIMITS",
         "Reproducible Links, QR Codes & Honest Limits",
         title_size=36,
     )
 
-    # Left half: Repo URL + VIDEO_URL (Local Demo line removed as no deployed URL exists)
+    video_url = os.environ.get("NEUROROUTE_DEMO_VIDEO_URL", "").strip()
+    third_lbl = "Demo Video: " if video_url else "API Docs: "
+    third_val = video_url if video_url else "neuroroute-api-kt7z.onrender.com/docs"
+    second_qr_path = ASSETS_DIR / ("qr_video.png" if video_url else "qr_live_demo.png")
+    second_qr_cap = (
+        f"QR · Demo Video\n{video_url}"
+        if video_url
+        else "QR · Live Web App\nneuroroute-snh26.netlify.app"
+    )
+    second_qr_alt = (
+        f"QR code linking to NeuroRoute demo video {video_url}."
+        if video_url
+        else "QR code linking to https://neuroroute-snh26.netlify.app live web application."
+    )
+
+    # Left half: Live App + Repo URL + API Docs (compact lines well above QRs)
     add_line_rule(sl, 0.55, 1.40, 5.75, C_TEAL, height=0.025)
     add_textbox(
         sl,
         0.55,
-        1.50,
+        1.48,
         5.75,
-        0.28,
-        "PUBLIC REPOSITORY & DEMO VIDEO",
+        0.26,
+        "LIVE WEB DEMO & PUBLIC REPOSITORY",
         font=F_MONO,
         size=14,
         color=C_TEAL_TEXT,
@@ -1956,28 +1973,32 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
     add_rich_lines(
         sl,
         0.55,
-        1.88,
+        1.82,
         5.75,
-        1.45,
+        1.78,
         [
             [
-                ("Repository: ", F_MONO, 15, C_TEXT_MUTED, True),
-                ("https://github.com/SatyaPrakash252/NeuroRoute", F_MONO, 15, C_TEAL_TEXT, True),
+                ("Live App: ", F_MONO, 14, C_TEXT_MUTED, True),
+                ("https://neuroroute-snh26.netlify.app", F_MONO, 14, C_AMBER_TEXT, True),
             ],
             [
-                ("Demo Video: ", F_MONO, 15, C_TEXT_MUTED, True),
-                ("VIDEO_URL", F_MONO, 16, C_AMBER_TEXT, True),
+                ("GitHub:   ", F_MONO, 14, C_TEXT_MUTED, True),
+                ("github.com/SatyaPrakash252/NeuroRoute", F_MONO, 14, C_TEAL_TEXT, True),
             ],
             [
-                ("Release:    ", F_MONO, 15, C_TEXT_MUTED, True),
-                ("master · v1.0-submission", F_MONO, 15, C_TEXT_SECONDARY, False),
+                (third_lbl, F_MONO, 14, C_TEXT_MUTED, True),
+                (third_val, F_MONO, 14, C_TEXT_PRIMARY, False),
+            ],
+            [
+                ("Branches: ", F_MONO, 14, C_TEXT_MUTED, True),
+                ("main · master (v1.0-submission base)", F_MONO, 14, C_TEXT_SECONDARY, False),
             ],
         ],
-        space_after_pt=8.0,
-        line_spacing=1.15,
+        space_after_pt=5.0,
+        line_spacing=1.10,
     )
 
-    q1_x, q2_x, qy, qw = 0.55, 3.35, 3.65, 2.08
+    q1_x, q2_x, qy, qw = 0.55, 3.35, 3.74, 1.98
     add_framed_image(
         sl,
         ASSETS_DIR / "qr_repo.png",
@@ -1992,23 +2013,23 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
         sl,
         q1_x,
         qy + qw + 0.08,
-        2.55,
-        0.55,
-        "QR · GitHub Repo\nmaster (v1.0-submission)",
+        2.70,
+        0.56,
+        "QR · GitHub Repo\nNeuroRoute (master)",
         font=F_MONO,
         size=14,
         color=C_TEXT_PRIMARY,
-        line_spacing=1.12,
+        line_spacing=1.14,
     )
 
     add_framed_image(
         sl,
-        ASSETS_DIR / "qr_video.png",
+        second_qr_path,
         q2_x,
         qy,
         qw,
         qw,
-        alt_text="QR code pointing to VIDEO_URL demo video link placeholder.",
+        alt_text=second_qr_alt,
         border=C_BORDER_STRONG,
     )
     add_textbox(
@@ -2016,12 +2037,12 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
         q2_x,
         qy + qw + 0.08,
         2.95,
-        0.55,
-        "QR · Demo Video\nVIDEO_URL",
+        0.56,
+        second_qr_cap,
         font=F_MONO,
         size=14,
         color=C_TEXT_PRIMARY,
-        line_spacing=1.12,
+        line_spacing=1.14,
     )
 
     # Right half: 4 concise honest limitations
@@ -2082,7 +2103,7 @@ def build_s11(prs: Presentation, data: dict[str, Any]) -> None:
     add_footer(sl, 11, 11, active_section=None)
     set_notes(
         sl,
-        "Slide 11 provides direct GitHub repository access via URL and QR code alongside the VIDEO_URL placeholder QR ready for the uploaded walkthrough link (no deployed cloud URL is claimed). "
+        "Slide 11 provides direct access via scannable QR codes and URLs to the live deployed Netlify web app (https://neuroroute-snh26.netlify.app), the public GitHub repository, and the Render FastAPI docs. "
         "We close transparently with our four core limits: free-tier rate caps, public list-price shadow cost estimates, N=30 statistical overlap plus B6 calibration ECE of 0.128, and the two unrun ablations "
         "plus upload-only multimodal scope.",
     )
