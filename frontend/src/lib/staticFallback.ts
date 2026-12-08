@@ -113,6 +113,24 @@ export async function getStaticRouterState(policy: PolicyDial = { quality_bias: 
   };
 }
 
+function estimateLocalSignals(query: string): ComplexitySignals {
+  const lower = query.toLowerCase();
+  const hasMath = /\d+\s*[+\-*/^=]\s*\d+|divide|multiply|calculate|compute|sum|total/.test(lower);
+  const hasHighRisk = /(chest pain|overdose|bleed|pinpoint pupils|pills|power line|lawsuit|summons|bleach|ammonia|meningitis)/.test(
+    lower
+  );
+  const hasRag = /(founded|university|who |when |where |which |according to|capital|population)/.test(lower);
+  return {
+    difficulty: hasHighRisk ? 0.85 : hasRag ? 0.55 : hasMath ? 0.3 : 0.16,
+    risk: (hasHighRisk ? "high" : "low") as ComplexitySignals["risk"],
+    p_retrieval: hasRag ? 0.75 : 0.1,
+    p_tool: hasMath ? 0.75 : 0.05,
+    modalities: ["text"],
+    est_tokens: Math.max(8, Math.round(query.trim().length / 4)),
+    domain_flags: hasHighRisk ? ["high_risk"] : [],
+  };
+}
+
 export async function findStaticReplayRoute(payload: {
   query: string;
   request_id?: string;
@@ -150,15 +168,71 @@ export async function findStaticReplayRoute(payload: {
       }
     }
     if (bestScore < 0.25) {
-      rec = pool[0] ?? null;
+      rec = null;
     }
   }
 
+  const reqId = payload.request_id ?? `replay-${Date.now()}`;
   if (!rec) {
-    throw new Error("No stored runs available in static archive.");
+    const flags = providerUnavailable ? ["provider_unavailable"] : ["replayed", "no_stored_match"];
+    const answer = providerUnavailable
+      ? `Cloud inference providers did not return a live response in time, and "${payload.query}" is not among the ${archive.records.length} stored benchmark traces.\n\nWait a few seconds for Engine 3/3 and click Route Request again for custom live queries, or select one of the stored benchmark scenarios (Division, VCU Multi-Hop, Opioid Triage) to replay a recorded trace.`
+      : `No stored benchmark run closely matches "${payload.query}". Disable Replay Stored to send custom queries to live cloud providers, or pick one of the stored benchmark scenarios.`;
+    const stopPolicy: StopPolicy = {
+      confidence_thresholds: { T1: 0.72, T2: 0.72, T3: 0.78 },
+      value_ratio_threshold: 0.5,
+      allow_abstain: true,
+    };
+    return {
+      request_id: reqId,
+      answer,
+      model: "offline:no-replay-match",
+      receipt: {
+        request_id: reqId,
+        query: payload.query,
+        answer,
+        plans: [
+          {
+            request_id: reqId,
+            signals: estimateLocalSignals(payload.query),
+            budget: {
+              max_shadow_cost: 0.05,
+              max_latency_ms: 15000,
+              max_escalations: 2,
+            },
+            nodes: [],
+            stop_policy: stopPolicy,
+            template_used: undefined as never,
+            template_id: "T0_cache_tool",
+            planner_version: "replay-static-v1",
+            created_at: Date.now() / 1000,
+          } as unknown as RouteResponse["receipt"]["plans"][number],
+        ],
+        node_results: [],
+        escalations: [],
+        totals: {
+          shadow_cost: 0,
+          latency_ms: 0,
+          tokens_in: 0,
+          tokens_out: 0,
+          nodes_executed: 0,
+        },
+        confidence: null,
+        counterfactual: {
+          fixed_cost: 0.02,
+          fixed_latency: 2500,
+          savings_pct: 0,
+          latency_savings_pct: 0,
+          source: "estimated",
+        },
+        provenance: ["replay:no-stored-match"],
+        flags,
+        created_at: Date.now() / 1000,
+        git_commit: null,
+      },
+    };
   }
 
-  const reqId = payload.request_id ?? `replay-${Date.now()}`;
   const flags = ["replayed"];
   if (rec.abstained) flags.push("abstained");
   if (providerUnavailable) flags.push("provider_unavailable");

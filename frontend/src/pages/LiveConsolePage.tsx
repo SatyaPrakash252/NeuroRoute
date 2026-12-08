@@ -116,30 +116,21 @@ export function LiveConsolePage({ policy, presenterMode, engineStatus }: LiveCon
         persona: selectedPersona,
         replay: replayMode,
       });
-      if (!replayMode && res.receipt.flags.includes("provider_unavailable") && !res.receipt.flags.includes("replayed")) {
-        const replayId =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : undefined;
-        const fallback = await routeQuery({
-          query: trimmed,
-          request_id: replayId,
-          policy,
-          persona: selectedPersona,
-          replay: true,
-        });
-        setReplayFallbackNote(
-          "Live providers unavailable or rate-limited — displaying Replay: stored real runs."
-        );
-        setResponse(fallback);
-      } else {
+      if (res.receipt.flags.includes("replayed") && !res.receipt.flags.includes("no_stored_match")) {
         if (res.receipt.flags.includes("provider_unavailable")) {
           setReplayFallbackNote(
             "Live providers unavailable or rate-limited — displaying Replay: stored real runs."
           );
         }
-        setResponse(res);
+      } else if (
+        res.receipt.flags.includes("provider_unavailable") ||
+        res.receipt.flags.includes("no_stored_match")
+      ) {
+        setReplayFallbackNote(
+          "Live providers are temporarily waking or rate-limited, and this prompt has no stored Replay match — retry shortly for live routing or pick a Quick Benchmark Scenario below."
+        );
       }
+      setResponse(res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Request failed";
       const isAuthOrValidation =

@@ -233,6 +233,16 @@ def test_replay_mode_and_provider_unavailable_fallback(tmp_path) -> None:
         assert "replayed" in fb_b3.json()["receipt"]["flags"]
         assert "(B3," in fb_b3.json()["answer"]
 
+        # Unmatched prompt in Replay mode must NOT substitute an unrelated math record
+        unmatched = client.post(
+            "/api/route",
+            json={"messages": [{"role": "user", "content": "work going ?"}], "replay": True},
+        )
+        assert unmatched.status_code == 200
+        unmatched_data = unmatched.json()
+        assert "no_stored_match" in unmatched_data["receipt"]["flags"]
+        assert "144 divided by 12" not in unmatched_data["answer"]
+
 
 def test_cors_exposes_neuroroute_telemetry_headers(tmp_path) -> None:
     settings = Settings(

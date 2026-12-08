@@ -142,7 +142,7 @@ def make_llm_runner(key_pool: KeyPool) -> Any:
                 request_id=str(node.config.get("request_id", "")),
             )
             resp = await key_pool.execute(req, [provider_name])
-            if resp.ok:
+            if resp.ok and resp.content.strip():
                 shadow_cost = (resp.tokens_in / 1_000_000) * tier_cfg.shadow_input_per_1m + (
                     resp.tokens_out / 1_000_000
                 ) * tier_cfg.shadow_output_per_1m
@@ -168,7 +168,7 @@ def make_llm_runner(key_pool: KeyPool) -> Any:
                     provider=resp.provider,
                     model_id=resp.model,
                 )
-            last_err = resp.error or "Provider error"
+            last_err = resp.error or "Empty model output"
 
         return NodeResult(
             id=node.id,

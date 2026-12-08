@@ -17,10 +17,10 @@ tiers:
 
   T1:
     description: "Small / fast model for easy queries"
-    providers: [google_ai, groq]
+    providers: [groq, google_ai]
     models:
-      google_ai: "gemini-3.5-flash-lite"       # Gemini 3.5 Flash-Lite: fastest, cheapest
-      groq: "openai/gpt-oss-20b"               # GPT-OSS 20B on Groq LPU
+      groq: "openai/gpt-oss-20b"               # GPT-OSS 20B on Groq LPU (~1s)
+      google_ai: "gemini-3.5-flash"            # Gemini 3.5 Flash fallback (~4-5s)
     max_tokens: 1024
     temperature: 0.2
     shadow_input_per_1m: 0.075
@@ -28,10 +28,10 @@ tiers:
 
   T2:
     description: "Medium model for moderate queries, often paired with RAG"
-    providers: [google_ai, groq, openrouter]
+    providers: [groq, google_ai, openrouter]
     models:
-      google_ai: "gemini-3.5-flash"             # Gemini 3.5 Flash: good balance
-      groq: "qwen/qwen3.8-27b"                  # Qwen 3.8 27B on Groq
+      groq: "qwen/qwen3.8-27b"                  # Qwen 3.8 27B on Groq (~0.2s)
+      google_ai: "gemini-3.5-flash"             # Gemini 3.5 Flash fallback
       openrouter: "google/gemma-4-31b-it:free"  # Gemma 4 31B on OpenRouter
     max_tokens: 2048
     temperature: 0.3
@@ -40,10 +40,10 @@ tiers:
 
   T3:
     description: "Large / reasoning model for hard queries"
-    providers: [google_ai, groq, openrouter]
+    providers: [groq, google_ai, openrouter]
     models:
+      groq: "openai/gpt-oss-120b"                # GPT-OSS 120B on Groq (~0.4s)
       google_ai: "gemini-2.5-flash"              # Gemini 2.5 Flash (thinking model, free tier)
-      groq: "openai/gpt-oss-120b"                # GPT-OSS 120B on Groq
       openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free"  # Nemotron Ultra on OpenRouter
     max_tokens: 8192
     temperature: 0.3

@@ -144,7 +144,7 @@ class NeuroRouteOrchestrator:
         if replay:
             pref_sys = "B3" if force_template == "T3_large_verify" else None
             rec = self.replay_store.find_match(
-                safe_query, allow_fallback=True, preferred_system_id=pref_sys
+                safe_query, allow_fallback=False, preferred_system_id=pref_sys
             )
             if rec is not None:
                 return self.replay_store.build_receipt(
@@ -158,6 +158,41 @@ class NeuroRouteOrchestrator:
                     fixed_cost=self.fixed_baseline_cost,
                     fixed_latency_ms=self.fixed_baseline_latency_ms,
                 )
+            replay_flags = [*flags, "replayed", "no_stored_match"]
+            plan = self.planner.build_plan(
+                request_id=req_id,
+                query=safe_query,
+                signals=signals,
+                template_id="T0_cache_tool",
+                budget=eff_budget,
+                policy=eff_policy,
+            )
+            plan.planner_version = "replay-v1"
+            plan.nodes = []
+            no_match_msg = (
+                f'No stored benchmark run closely matches "{safe_query}". '
+                "Turn off Replay Stored to route custom queries via live cloud models, "
+                "or select one of the stored benchmark scenarios below."
+            )
+            return RouteReceipt(
+                request_id=req_id,
+                query=safe_query,
+                answer=no_match_msg,
+                plans=[plan],
+                node_results=[],
+                escalations=[],
+                totals=ReceiptTotals(shadow_cost=0.0, latency_ms=0.0),
+                confidence=ConfidenceReport(
+                    final=0.0,
+                    raw=0.0,
+                    components={"no_stored_match": 1.0},
+                    calibrated=False,
+                ),
+                counterfactual=self._build_counterfactual(0.0, 0.0, counterfactual_override),
+                provenance=["replay:no-stored-match"],
+                flags=replay_flags,
+                git_commit=get_git_commit(),
+            )
 
         # 3. Semantic Cache Lookup (isolated by caller namespace & skipped for multi-turn/inline context/forced template)
         is_multi_turn = bool(safe_messages and len(safe_messages) > 1)
