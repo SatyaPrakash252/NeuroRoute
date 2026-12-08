@@ -112,7 +112,8 @@ class _LoadedIsotonic:
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         vals = np.interp(np.asarray(x, dtype=np.float64), self.X_thresholds_, self.y_thresholds_)
-        return np.clip(vals, self.y_min, self.y_max)
+        clipped: np.ndarray = np.asarray(np.clip(vals, self.y_min, self.y_max), dtype=np.float64)
+        return clipped
 
 
 class ConfidenceEngine:
