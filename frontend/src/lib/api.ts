@@ -270,14 +270,33 @@ export async function submitFeedback(
 }
 
 export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
-  const res = await fetchWithTimeout(`${API_BASE}/api/policy`, {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(policy),
-  });
-  if (!res.ok) throw new Error(await parseHttpError(res, "Policy update failed"));
-  const data = (await res.json()) as { policy: PolicyDial };
-  return data.policy;
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/policy`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(policy),
+      },
+      8000
+    );
+    if (res.ok) {
+      markLiveBackendResponse();
+      const data = (await res.json()) as { policy: PolicyDial };
+      return data.policy;
+    }
+    const msg = await parseHttpError(res, "Policy update failed");
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return policy;
+    }
+    throw new Error(msg);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)|\(413\)|\(429\)/.test(msg)) {
+      return policy;
+    }
+    throw err;
+  }
 }
 
 export async function fetchRouterState(): Promise<RouterStateResponse> {

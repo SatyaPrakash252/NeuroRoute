@@ -28,6 +28,21 @@ const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default:
 
 type TabId = "console" | "arena" | "bench" | "optimize" | "gateway" | "about";
 
+const TAB_PATHS: Record<TabId, string> = {
+  console: "/",
+  arena: "/arena",
+  bench: "/bench",
+  optimize: "/optimize",
+  gateway: "/gateway",
+  about: "/about",
+};
+
+function tabFromPathname(pathname: string): TabId {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  const hit = (Object.entries(TAB_PATHS) as [TabId, string][]).find(([, p]) => p === clean);
+  return hit ? hit[0] : "console";
+}
+
 const TABS: { id: TabId; label: string; icon: typeof Monitor; shortcut: string }[] = [
   { id: "console", label: "Live Console", icon: Monitor, shortcut: "1" },
   { id: "arena", label: "Arena", icon: Swords, shortcut: "2" },
@@ -72,8 +87,26 @@ function RouteEmblem() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<TabId>("console");
+  const [tab, setTab] = useState<TabId>(() =>
+    typeof window !== "undefined" ? tabFromPathname(window.location.pathname) : "console"
+  );
   const [policy, setPolicy] = useState<PolicyDial>({ quality_bias: 0.5 });
+
+  const selectTab = useCallback((next: TabId) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      const target = TAB_PATHS[next];
+      if (window.location.pathname !== target) {
+        window.history.pushState(null, "", target);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setTab(tabFromPathname(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [presenterMode, setPresenterMode] = useState(false);
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getApiKey());
@@ -136,11 +169,11 @@ export default function App() {
         return;
       }
       const match = TABS.find((t) => t.shortcut === e.key);
-      if (match) setTab(match.id);
+      if (match) selectTab(match.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [selectTab]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -169,7 +202,7 @@ export default function App() {
                     key={t.id}
                     type="button"
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setTab(t.id)}
+                    onClick={() => selectTab(t.id)}
                     className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                       active
                         ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
