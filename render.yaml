@@ -19,8 +19,8 @@ services:
         value: "150"
       - key: PROVIDER_TIMEOUT_SECONDS
         value: "30"
-      - key: FASTEMBED_CACHE_PATH
-        value: /app/fastembed_cache
+      - key: NEUROROUTE_MINILM_DIR
+        value: /app/minilm_q8
       - key: DATABASE_URL
         value: sqlite+aiosqlite:////tmp/neuroroute.db
       - key: NEUROROUTE_CORS_ORIGINS

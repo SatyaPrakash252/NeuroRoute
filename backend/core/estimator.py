@@ -210,23 +210,10 @@ class ComplexityEstimator:
         if not self.use_embeddings:
             return None
         if self._embedder is None:
-            try:
-                from fastembed import TextEmbedding
+            from backend.core.embedder import load_text_embedder
 
-                try:
-                    self._embedder = TextEmbedding(
-                        model_name="sentence-transformers/all-MiniLM-L6-v2",
-                        threads=1,
-                    )
-                except TypeError:
-                    self._embedder = TextEmbedding(
-                        model_name="sentence-transformers/all-MiniLM-L6-v2"
-                    )
-            except Exception as exc:
-                logger.warning(
-                    "FastEmbed unavailable in estimator; using handcrafted features only: %s", exc
-                )
-                self._embedder = False
+            loaded = load_text_embedder("sentence-transformers/all-MiniLM-L6-v2")
+            self._embedder = loaded if loaded is not None else False
         return self._embedder if self._embedder is not False else None
 
     def embed(self, query: str) -> list[float] | None:

@@ -56,16 +56,10 @@ class LocalRetriever:
             if shared is not None:
                 return shared
         if self._embedder is None:
-            try:
-                from fastembed import TextEmbedding
+            from backend.core.embedder import load_text_embedder
 
-                try:
-                    self._embedder = TextEmbedding(model_name=self.model_name, threads=1)
-                except TypeError:
-                    self._embedder = TextEmbedding(model_name=self.model_name)
-            except Exception as exc:
-                logger.warning("FastEmbed unavailable, using lexical retrieval fallback: %s", exc)
-                self._embedder = False
+            loaded = load_text_embedder(self.model_name)
+            self._embedder = loaded if loaded is not None else False
         return self._embedder if self._embedder is not False else None
 
     def embed_texts(self, texts: list[str]) -> np.ndarray | None:
@@ -92,16 +86,21 @@ class LocalRetriever:
         texts = [f"{p.title}: {p.text}" if p.title else p.text for p in passages]
         vecs = vectors if vectors is not None else self.embed_texts(texts)
         if vecs is not None:
-            try:
-                import faiss
-
-                dim = vecs.shape[1]
-                if self._index is None:
-                    self._index = faiss.IndexFlatIP(dim)
-                self._index.add(vecs)
-            except Exception as exc:
-                logger.warning("FAISS unavailable, using numpy cosine fallback: %s", exc)
+            if self._index is None and vecs.shape[0] <= 10000:
                 self._vectors = vecs if self._vectors is None else np.vstack([self._vectors, vecs])
+            else:
+                try:
+                    import faiss
+
+                    dim = vecs.shape[1]
+                    if self._index is None:
+                        self._index = faiss.IndexFlatIP(dim)
+                    self._index.add(vecs)
+                except Exception as exc:
+                    logger.warning("FAISS unavailable, using numpy cosine fallback: %s", exc)
+                    self._vectors = (
+                        vecs if self._vectors is None else np.vstack([self._vectors, vecs])
+                    )
         return vecs
 
     def search(self, query: str, top_k: int = 3) -> list[tuple[Passage, float]]:
