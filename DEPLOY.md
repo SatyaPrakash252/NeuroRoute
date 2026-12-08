@@ -4,7 +4,7 @@ NeuroRoute supports two clean public deployment topologies with zero code change
 1. **Single-Origin Docker Compose** (recommended: Nginx serves static frontend + proxies `/api/`, `/v1/`, and `/health` to FastAPI).
 2. **Split Hosting** (e.g., Render / Fly backend + Vercel / Netlify static frontend using `VITE_API_BASE_URL` or host rewrite rules).
 
-All embedding weights (`sentence-transformers/all-MiniLM-L6-v2` ONNX via FastEmbed) are baked into `backend/Dockerfile` at image build time (`FASTEMBED_CACHE_PATH=/app/fastembed_cache`) so public cold starts do not download models at runtime.
+The lightweight production container (`backend/requirements-prod.txt`) bakes the `23 MB` INT8-quantized `all-MiniLM-L6-v2` ONNX model + tokenizer (`NEUROROUTE_MINILM_DIR=/app/minilm_q8`) and precomputed `992`-passage NumPy vectors (`bench/artifacts/rag_vectors.npy`) into `backend/Dockerfile` at image build time so public cold starts require zero runtime model downloads and fit well under `512 MB` RAM.
 
 ---
 
@@ -25,7 +25,7 @@ All embedding weights (`sentence-transformers/all-MiniLM-L6-v2` ONNX via FastEmb
 | `NEUROROUTE_PER_IP_DAILY_CAP` | Per-IP daily request cap on metered execution routes | `150` |
 | `NEUROROUTE_TRUSTED_PROXY_COUNT` | Reverse-proxy hops for `X-Forwarded-For` IP resolution | `1` behind Render/Fly/Nginx; `0` locally |
 | `DATABASE_URL` | Async SQLite database URL | `sqlite+aiosqlite:////app/data/neuroroute.db` |
-| `FASTEMBED_CACHE_PATH` | Baked ONNX embedding directory | `/app/fastembed_cache` |
+| `NEUROROUTE_MINILM_DIR` | Baked INT8 ONNX MiniLM embedding directory | `/app/minilm_q8` |
 | `PROVIDER_TIMEOUT_SECONDS` | Per-node upstream LLM timeout (seconds) | `30` |
 
 > Never put provider API keys in `VITE_*` variables, git commits, docs, or client bundles. All upstream keys are read strictly on the backend.
@@ -54,7 +54,7 @@ All embedding weights (`sentence-transformers/all-MiniLM-L6-v2` ONNX via FastEmb
 ## Option B: Split Hosting (Render / Railway Backend + Netlify / Vercel Frontend)
 
 1. **Backend (`render.yaml` / `backend/Dockerfile`)**:
-   - **Render**: Create a new **Blueprint** from `SatyaPrakash252/NeuroRoute` (`render.yaml` configures `backend/Dockerfile`, `$PORT` binding, baked MiniLM weights, `/health` check, and safe public caps). Notice baseline RSS with MiniLM + 992-chunk FAISS loaded was measured at `329.9 MB`. On paid/disk tiers you can mount `/app/data` and point `DATABASE_URL=sqlite+aiosqlite:////app/data/neuroroute.db`.
+   - **Render**: Create a new **Blueprint** from `SatyaPrakash252/NeuroRoute` (`render.yaml` configures `backend/Dockerfile`, `$PORT` binding, baked INT8 MiniLM weights, `/health` check, and safe public caps). Using `requirements-prod.txt`, `23 MB` INT8 ONNX MiniLM, and NumPy cosine search brings measured `TestClient` RSS to `~154 MB` peak (`512 MB` Free Tier safe; vs `329.9 MB` legacy FP32 + FAISS). On paid/disk tiers you can mount `/app/data` and point `DATABASE_URL=sqlite+aiosqlite:////app/data/neuroroute.db`.
    - **Railway**: Deploy from GitHub using `backend/Dockerfile` (`PORT` auto-injected, healthcheck `/health`).
    - Configure secret provider keys (`GOOGLE_AI_STUDIO_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`), `NEUROROUTE_ENV=production`, `NEUROROUTE_TRUSTED_PROXY_COUNT=1`, per-IP/daily rate caps, and set `NEUROROUTE_CORS_ORIGINS` strictly to your deployed frontend origin (no trailing slash).
 2. **Frontend (`netlify.toml` / `frontend/vercel.json`)**:
