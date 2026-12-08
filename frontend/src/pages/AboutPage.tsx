@@ -1,4 +1,4 @@
-import { Cpu, Database, ShieldAlert } from "lucide-react";
+import { Cpu, Database, ExternalLink, ShieldAlert } from "lucide-react";
 
 export function AboutPage() {
   const stages = [
@@ -11,8 +11,37 @@ export function AboutPage() {
     { step: "07", name: "VoC Controller" },
   ];
 
+  const links = [
+    { label: "Live Web App", href: "https://neuroroute-snh26.netlify.app" },
+    { label: "GitHub Repository", href: "https://github.com/SatyaPrakash252/NeuroRoute" },
+    { label: "API Docs (Swagger)", href: "https://neuroroute-api-kt7z.onrender.com/docs" },
+    {
+      label: "Submission Deck (PDF)",
+      href: "https://github.com/SatyaPrakash252/NeuroRoute/blob/main/deck/NeuroRoute_SNH26.pdf",
+    },
+  ];
+
   return (
     <div className="space-y-4">
+      <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
+        <div className="font-mono text-xs font-semibold uppercase tracking-wider text-amber-300">
+          SNH&apos;26 · Problem SNH-AI-02 · Project Links &amp; Repository
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {links.map((item) => (
+            <a
+              key={item.label}
+              href={item.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] hover:border-amber-500/60 hover:text-amber-300"
+            >
+              <span>{item.label}</span>
+              <ExternalLink className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      </div>
       <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
         <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
           <Cpu className="h-4 w-4 text-amber-400" aria-hidden="true" />

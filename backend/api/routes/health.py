@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -17,6 +18,8 @@ async def health() -> dict[str, Any]:
     providers = [p.model_dump() for p in state.key_pool.get_provider_statuses()]
     return {
         "status": "ok",
+        "runtime": os.environ.get("NEUROROUTE_RUNTIME_MODE", "dev"),
+        "passages": len(state.retriever._passages),
         "providers": providers,
         "cache": state.cache.stats(),
         "policy": state.policy.model_dump(),

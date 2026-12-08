@@ -216,10 +216,10 @@ export default function App() {
                 {engineStatus === "online"
                   ? `Engine ${healthyProviders ?? "Online"}`
                   : engineStatus === "waking"
-                  ? "Waking Engine..."
+                  ? "Waking API · Replay Ready"
                   : engineStatus === "checking"
                   ? "Connecting..."
-                  : "Engine Sleeping"}
+                  : "Replay Archive Ready"}
               </button>
 
               {showKeyInput ? (

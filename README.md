@@ -1,5 +1,6 @@
 # NeuroRoute — Self-Optimizing AI Inference Architecture
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-neuroroute--snh26.netlify.app-14b8a6?logo=netlify)](https://neuroroute-snh26.netlify.app)
 [![NeuroRoute CI](https://github.com/SatyaPrakash252/NeuroRoute/actions/workflows/ci.yml/badge.svg)](https://github.com/SatyaPrakash252/NeuroRoute/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b.svg)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-14b8a6.svg)

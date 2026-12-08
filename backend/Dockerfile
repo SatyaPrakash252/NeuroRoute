@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements-prod.txt
 
 ENV PYTHONPATH=/app
 ENV NEUROROUTE_MINILM_DIR=/app/minilm_q8
+ENV NEUROROUTE_RUNTIME_MODE=int8_onnx_v2
 ENV MALLOC_ARENA_MAX=2
 ENV OMP_NUM_THREADS=1
 ENV OPENBLAS_NUM_THREADS=1

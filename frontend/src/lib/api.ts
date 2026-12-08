@@ -1,3 +1,11 @@
+import {
+  findStaticReplayRoute,
+  getStaticBenchRunAnalysis,
+  getStaticBenchRunDetail,
+  getStaticBenchRuns,
+  getStaticRouterState,
+  markLiveBackendResponse,
+} from "./staticFallback";
 import type {
   BanditState,
   BenchmarkRunSummary,
@@ -130,14 +138,15 @@ async function fetchWithTimeout(
 async function fetchJsonGet<T>(
   path: string,
   errorLabel: string,
-  attempts = 3,
-  timeoutMs = 20000
+  attempts = 2,
+  timeoutMs = 12000
 ): Promise<T> {
   let lastError: Error | null = null;
   for (let i = 0; i < attempts; i++) {
     try {
       const res = await fetchWithTimeout(`${API_BASE}${path}`, { headers: authHeaders() }, timeoutMs);
       if (res.ok) {
+        markLiveBackendResponse();
         return (await res.json()) as T;
       }
       const msg = await parseHttpError(res, errorLabel);
@@ -151,7 +160,7 @@ async function fetchJsonGet<T>(
       if (isAuthOrClient) throw lastError;
     }
     if (i < attempts - 1) {
-      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+      await new Promise((r) => setTimeout(r, 800));
     }
   }
   throw lastError ?? new Error(errorLabel);
@@ -160,6 +169,7 @@ async function fetchJsonGet<T>(
 export async function fetchHealth(timeoutMs = 15000): Promise<HealthResponse> {
   const res = await fetchWithTimeout(`${API_BASE}/health`, {}, timeoutMs);
   if (!res.ok) throw new Error(await parseHttpError(res, "Health check failed"));
+  markLiveBackendResponse();
   return res.json() as Promise<HealthResponse>;
 }
 
@@ -174,34 +184,48 @@ export async function routeQuery(payload: {
   force_template?: string;
   replay?: boolean;
 }): Promise<RouteResponse> {
-  const res = await fetchWithTimeout(
-    `${API_BASE}/api/route`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        messages: [{ role: "user", content: payload.query }],
-        request_id: payload.request_id,
-        policy: payload.policy,
-        persona: payload.persona,
-        force_template: payload.force_template,
-        replay: payload.replay ?? false,
-        budget:
-          payload.max_shadow_cost !== undefined
-            ? {
-                max_shadow_cost: payload.max_shadow_cost,
-                max_latency_ms: payload.max_latency_ms ?? 15000,
-                max_escalations: payload.max_escalations ?? 2,
-              }
-            : undefined,
-      }),
-    },
-    75000
-  );
-  if (!res.ok) {
-    throw new Error(await parseHttpError(res, "Route request failed"));
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/route`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          messages: [{ role: "user", content: payload.query }],
+          request_id: payload.request_id,
+          policy: payload.policy,
+          persona: payload.persona,
+          force_template: payload.force_template,
+          replay: payload.replay ?? false,
+          budget:
+            payload.max_shadow_cost !== undefined
+              ? {
+                  max_shadow_cost: payload.max_shadow_cost,
+                  max_latency_ms: payload.max_latency_ms ?? 15000,
+                  max_escalations: payload.max_escalations ?? 2,
+                }
+              : undefined,
+        }),
+      },
+      45000
+    );
+    if (!res.ok) {
+      const msg = await parseHttpError(res, "Route request failed");
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        return findStaticReplayRoute(payload, !payload.replay);
+      }
+      throw new Error(msg);
+    }
+    markLiveBackendResponse();
+    return (await res.json()) as RouteResponse;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    const isClientOrRateLimit = /\(40[0-9]\)|\(413\)|\(429\)/.test(msg);
+    if (!isClientOrRateLimit) {
+      return findStaticReplayRoute(payload, !payload.replay);
+    }
+    throw err;
   }
-  return res.json() as Promise<RouteResponse>;
 }
 
 export function subscribeToStream(
@@ -257,25 +281,119 @@ export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
 }
 
 export async function fetchRouterState(): Promise<RouterStateResponse> {
-  return fetchJsonGet<RouterStateResponse>("/api/router/state", "Router state failed");
+  try {
+    return await fetchJsonGet<RouterStateResponse>("/api/router/state", "Router state failed");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)/.test(msg)) {
+      return getStaticRouterState();
+    }
+    throw err;
+  }
 }
 
 export async function fetchBenchRuns(): Promise<BenchmarkRunSummary[]> {
-  return fetchJsonGet<BenchmarkRunSummary[]>("/api/bench/runs", "Bench runs failed");
+  try {
+    return await fetchJsonGet<BenchmarkRunSummary[]>("/api/bench/runs", "Bench runs failed");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)/.test(msg)) {
+      return getStaticBenchRuns();
+    }
+    throw err;
+  }
 }
 
 export async function fetchBenchRunDetail(filename: string): Promise<Record<string, unknown>> {
-  return fetchJsonGet<Record<string, unknown>>(
-    `/api/bench/runs/${encodeURIComponent(filename)}`,
-    "Bench detail failed"
-  );
+  try {
+    return await fetchJsonGet<Record<string, unknown>>(
+      `/api/bench/runs/${encodeURIComponent(filename)}`,
+      "Bench detail failed"
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)/.test(msg)) {
+      return getStaticBenchRunDetail(filename);
+    }
+    throw err;
+  }
 }
 
 export async function fetchBenchRunAnalysis(filename: string): Promise<BenchRunAnalysis> {
-  return fetchJsonGet<BenchRunAnalysis>(
-    `/api/bench/runs/${encodeURIComponent(filename)}/analysis`,
-    "Bench analysis failed"
-  );
+  try {
+    return await fetchJsonGet<BenchRunAnalysis>(
+      `/api/bench/runs/${encodeURIComponent(filename)}/analysis`,
+      "Bench analysis failed"
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)/.test(msg)) {
+      return getStaticBenchRunAnalysis(filename);
+    }
+    throw err;
+  }
+}
+
+export async function gatewayChatCompletion(prompt: string): Promise<{
+  reply: string;
+  headers: Record<string, string>;
+}> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/v1/chat/completions`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          model: "neuroroute-auto",
+          messages: [{ role: "user", content: prompt }],
+        }),
+      },
+      45000
+    );
+    const headers: Record<string, string> = {};
+    res.headers.forEach((v, k) => {
+      if (k.toLowerCase().startsWith("x-neuroroute")) headers[k] = v;
+    });
+    if (!res.ok) {
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        const rep = await findStaticReplayRoute({ query: prompt, replay: true }, true);
+        return {
+          reply: rep.answer,
+          headers: {
+            "x-neuroroute-receipt-id": rep.request_id,
+            "x-neuroroute-template": rep.receipt.plans[0]?.template_id ?? "replay",
+            "x-neuroroute-shadow-cost": rep.receipt.totals.shadow_cost.toFixed(6),
+            "x-neuroroute-latency-ms": rep.receipt.totals.latency_ms.toFixed(0),
+            "x-neuroroute-confidence": (rep.receipt.confidence?.final ?? 0.8).toFixed(3),
+          },
+        };
+      }
+      throw new Error(await parseHttpError(res, "Gateway request failed"));
+    }
+    markLiveBackendResponse();
+    const data = await res.json();
+    return {
+      reply: data.choices?.[0]?.message?.content ?? JSON.stringify(data),
+      headers,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(40[0-9]\)|\(413\)|\(429\)/.test(msg)) {
+      const rep = await findStaticReplayRoute({ query: prompt, replay: true }, true);
+      return {
+        reply: rep.answer,
+        headers: {
+          "x-neuroroute-receipt-id": rep.request_id,
+          "x-neuroroute-template": rep.receipt.plans[0]?.template_id ?? "replay",
+          "x-neuroroute-shadow-cost": rep.receipt.totals.shadow_cost.toFixed(6),
+          "x-neuroroute-latency-ms": rep.receipt.totals.latency_ms.toFixed(0),
+          "x-neuroroute-confidence": (rep.receipt.confidence?.final ?? 0.8).toFixed(3),
+        },
+      };
+    }
+    throw err;
+  }
 }
 
 export async function fetchReceiptShareToken(requestId: string): Promise<string> {

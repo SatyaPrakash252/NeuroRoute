@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Plug, Send } from "lucide-react";
-import { authHeaders, fetchHealth, parseHttpError, type HealthResponse } from "../lib/api";
+import { fetchHealth, gatewayChatCompletion, type HealthResponse } from "../lib/api";
 
 const RUNTIME_API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const SNIPPET_ORIGIN =
@@ -52,25 +52,9 @@ print(resp.choices[0].message.content)`;
     setReply(null);
     setHeaders({});
     try {
-      const res = await fetch(`${RUNTIME_API_BASE}/v1/chat/completions`, {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          model: "neuroroute-auto",
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      const h: Record<string, string> = {};
-      res.headers.forEach((v, k) => {
-        if (k.toLowerCase().startsWith("x-neuroroute")) h[k] = v;
-      });
-      setHeaders(h);
-      if (!res.ok) {
-        setError(await parseHttpError(res, "Gateway request failed"));
-        return;
-      }
-      const data = await res.json();
-      setReply(data.choices?.[0]?.message?.content ?? JSON.stringify(data));
+      const result = await gatewayChatCompletion(prompt);
+      setHeaders(result.headers);
+      setReply(result.reply);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Request failed");
     } finally {

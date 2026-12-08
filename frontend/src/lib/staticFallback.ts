@@ -1,0 +1,244 @@
+import type { BenchRunAnalysis, RouterStateResponse } from "../lib/api";
+import type {
+  BanditState,
+  BenchmarkRunSummary,
+  ComplexitySignals,
+  DAGNode,
+  NodeResult,
+  PolicyDial,
+  RouteResponse,
+  StopPolicy,
+} from "../types/generated";
+
+interface ArchivedRecord {
+  query_id: string;
+  query: string;
+  answer: string;
+  system_id: string;
+  template_used: string;
+  shadow_cost: number;
+  latency_ms: number;
+  tokens_total: number;
+  confidence: number | null;
+  abstained: boolean;
+  source_file: string;
+  run_id: string;
+  git_commit: string | null;
+  signals: ComplexitySignals;
+  nodes: DAGNode[];
+  stop_policy: StopPolicy;
+}
+
+interface StaticArchivePayload {
+  source: string;
+  runs: BenchmarkRunSummary[];
+  analyses: Record<string, BenchRunAnalysis>;
+  run_details: Record<string, Record<string, unknown>>;
+  records: ArchivedRecord[];
+  bandit: BanditState;
+}
+
+let archivePromise: Promise<StaticArchivePayload> | null = null;
+let lastServedFromArchive = false;
+
+export function isUsingStaticArchive(): boolean {
+  return lastServedFromArchive;
+}
+
+export function markLiveBackendResponse(): void {
+  lastServedFromArchive = false;
+}
+
+export async function loadStaticArchive(): Promise<StaticArchivePayload> {
+  if (!archivePromise) {
+    archivePromise = fetch("/static-archive.json").then((res) => {
+      if (!res.ok) {
+        archivePromise = null;
+        throw new Error(`Static archive unavailable (${res.status})`);
+      }
+      return res.json() as Promise<StaticArchivePayload>;
+    });
+  }
+  return archivePromise;
+}
+
+function tokenizeWords(text: string): Set<string> {
+  const matches = text.toLowerCase().match(/\w+/g);
+  return new Set(matches ?? []);
+}
+
+export async function getStaticBenchRuns(): Promise<BenchmarkRunSummary[]> {
+  const archive = await loadStaticArchive();
+  lastServedFromArchive = true;
+  return archive.runs;
+}
+
+export async function getStaticBenchRunAnalysis(filename: string): Promise<BenchRunAnalysis> {
+  const archive = await loadStaticArchive();
+  lastServedFromArchive = true;
+  const hit = archive.analyses[filename];
+  if (!hit) {
+    throw new Error(`Benchmark run not found in archive: ${filename}`);
+  }
+  return hit;
+}
+
+export async function getStaticBenchRunDetail(
+  filename: string
+): Promise<Record<string, unknown>> {
+  const archive = await loadStaticArchive();
+  lastServedFromArchive = true;
+  const hit = archive.run_details[filename];
+  if (!hit) {
+    throw new Error(`Benchmark file not found in archive: ${filename}`);
+  }
+  return hit;
+}
+
+export async function getStaticRouterState(policy: PolicyDial = { quality_bias: 0.5 }): Promise<RouterStateResponse> {
+  const archive = await loadStaticArchive();
+  lastServedFromArchive = true;
+  return {
+    policy,
+    bandit: archive.bandit,
+    cache: {
+      enabled: true,
+      entries: 0,
+      max_entries: 1000,
+      total_lookups: 0,
+      total_hits: 0,
+      hit_rate: 0,
+    },
+    providers: [],
+  };
+}
+
+export async function findStaticReplayRoute(payload: {
+  query: string;
+  request_id?: string;
+  policy?: PolicyDial;
+  force_template?: string;
+  replay?: boolean;
+}, providerUnavailable = false): Promise<RouteResponse> {
+  const archive = await loadStaticArchive();
+  lastServedFromArchive = true;
+
+  const preferredSys = payload.force_template === "T3_large_verify" ? "B3" : undefined;
+  let pool = preferredSys
+    ? archive.records.filter((r) => r.system_id === preferredSys)
+    : archive.records;
+  if (pool.length === 0) pool = archive.records;
+
+  const norm = payload.query.trim().toLowerCase().replace(/\s+/g, " ");
+  let rec = pool.find((r) => r.query.trim().toLowerCase().replace(/\s+/g, " ") === norm) ?? null;
+
+  if (!rec) {
+    const qTokens = tokenizeWords(norm);
+    let bestScore = 0;
+    for (const candidate of pool) {
+      const rTokens = tokenizeWords(candidate.query);
+      if (rTokens.size === 0 || qTokens.size === 0) continue;
+      let overlap = 0;
+      for (const t of qTokens) {
+        if (rTokens.has(t)) overlap += 1;
+      }
+      const union = qTokens.size + rTokens.size - overlap;
+      const jaccard = union > 0 ? overlap / union : 0;
+      if (jaccard > bestScore) {
+        bestScore = jaccard;
+        rec = candidate;
+      }
+    }
+    if (bestScore < 0.25) {
+      rec = pool[0] ?? null;
+    }
+  }
+
+  if (!rec) {
+    throw new Error("No stored runs available in static archive.");
+  }
+
+  const reqId = payload.request_id ?? `replay-${Date.now()}`;
+  const flags = ["replayed"];
+  if (rec.abstained) flags.push("abstained");
+  if (providerUnavailable) flags.push("provider_unavailable");
+
+  const nodeResults: NodeResult[] = rec.nodes.map((node, idx) => {
+    const isLast = idx === rec.nodes.length - 1;
+    return {
+      id: node.id,
+      type: node.type,
+      status: "success",
+      latency_ms: isLast ? rec.latency_ms : 0,
+      tokens_in: isLast ? rec.tokens_total : 0,
+      tokens_out: 0,
+      shadow_cost: isLast ? rec.shadow_cost : 0,
+      model_id: `replay:${rec.system_id}`,
+      output_ref: `replayed from ${rec.source_file}`,
+      signals: {},
+    };
+  });
+
+  const confVal = rec.confidence ?? 0.8;
+  const fixedCost = 0.02;
+  const fixedLatencyMs = 2500;
+  const savingsPct = ((fixedCost - rec.shadow_cost) / fixedCost) * 100;
+  const latSavingsPct = ((fixedLatencyMs - rec.latency_ms) / fixedLatencyMs) * 100;
+  const header = `[Replay from ${rec.source_file} (${rec.system_id}, commit ${
+    rec.git_commit ?? "local"
+  }) matched query: "${rec.query}"]\n\n`;
+
+  return {
+    request_id: reqId,
+    answer: `${header}${rec.answer}`,
+    model: `replay:${rec.system_id}`,
+    receipt: {
+      request_id: reqId,
+      query: payload.query,
+      answer: `${header}${rec.answer}`,
+      plans: [
+        {
+          request_id: reqId,
+          signals: rec.signals,
+          budget: {
+            max_shadow_cost: 0.05,
+            max_latency_ms: 15000,
+            max_escalations: 2,
+          },
+          nodes: rec.nodes,
+          stop_policy: rec.stop_policy,
+          template_used: undefined as never,
+          template_id: rec.template_used,
+          planner_version: "replay-static-v1",
+          created_at: Date.now() / 1000,
+        } as unknown as RouteResponse["receipt"]["plans"][number],
+      ],
+      node_results: nodeResults,
+      escalations: [],
+      totals: {
+        shadow_cost: rec.shadow_cost,
+        latency_ms: rec.latency_ms,
+        tokens_in: rec.tokens_total,
+        tokens_out: 0,
+        nodes_executed: nodeResults.length,
+      },
+      confidence: {
+        final: confVal,
+        raw: confVal,
+        components: { replayed_run: 1.0 },
+        calibrated: rec.confidence !== null,
+      },
+      counterfactual: {
+        fixed_cost: Number(fixedCost.toFixed(6)),
+        fixed_latency: Number(fixedLatencyMs.toFixed(2)),
+        savings_pct: Number(savingsPct.toFixed(2)),
+        latency_savings_pct: Number(latSavingsPct.toFixed(2)),
+        source: "estimated",
+      },
+      provenance: [`replay:${rec.source_file}@${rec.git_commit ?? "local"}`],
+      flags,
+      created_at: Date.now() / 1000,
+      git_commit: rec.git_commit,
+    },
+  };
+}
