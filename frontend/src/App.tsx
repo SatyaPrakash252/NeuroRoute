@@ -11,6 +11,7 @@ import {
   Swords,
 } from "lucide-react";
 import { fetchHealth, getApiKey, setApiKey, type EngineStatus } from "./lib/api";
+import { subscribeStaticFallback } from "./lib/staticFallback";
 import { LiveConsolePage } from "./pages/LiveConsolePage";
 import type { PolicyDial } from "./types/generated";
 
@@ -156,6 +157,27 @@ export default function App() {
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+    };
+  }, [probeEngine]);
+
+  useEffect(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = subscribeStaticFallback((active) => {
+      if (!active) return;
+      setEngineStatus((prev) => {
+        if (prev !== "online") return prev;
+        if (!retryTimer) {
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            probeEngine();
+          }, 8000);
+        }
+        return "waking";
+      });
+    });
+    return () => {
+      unsubscribe();
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [probeEngine]);
 

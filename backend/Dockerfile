@@ -2,8 +2,8 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install system curl for healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# Install system curl and CA certificates for healthcheck and HTTPS model fetch
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements-prod.txt /app/backend/requirements-prod.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements-prod.txt

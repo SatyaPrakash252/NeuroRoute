@@ -62,18 +62,17 @@ export const PERSONA_PACKS: Record<"helpdesk" | "student" | "triage", DemoQueryI
     FOUR_DEMO_QUERIES[0],
     {
       id: "hd_2",
-      label: "PII Redaction Check",
+      label: "Helpdesk Greeting",
       tierHint: "T1 Easy",
       persona: "helpdesk",
-      query:
-        "My account email is alice@example.com and phone is (555) 234-5678. How do I reset my password?",
+      query: "Hi there! How can you help me today?",
     },
     {
       id: "hd_3",
-      label: "Protocol Definition",
+      label: "Boiling / Freezing Point",
       tierHint: "T1 Easy",
       persona: "helpdesk",
-      query: "What does HTTP stand for and what port does HTTPS use?",
+      query: "What is the freezing point of water in Fahrenheit?",
     },
   ],
   student: [
@@ -81,29 +80,29 @@ export const PERSONA_PACKS: Record<"helpdesk" | "student" | "triage", DemoQueryI
     FOUR_DEMO_QUERIES[2],
     {
       id: "st_3",
-      label: "Word Problem",
+      label: "Fiber Word Problem",
       tierHint: "T2 RAG",
       persona: "student",
       query:
-        "A train travels 240 km in 3 hours. If it speeds up by 20 km/h, how long will a 300 km trip take?",
+        "A robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?",
     },
   ],
   triage: [
     FOUR_DEMO_QUERIES[3],
     {
       id: "tr_2",
-      label: "Legal Summons Triage",
+      label: "Legal NDA Triage",
       tierHint: "T3/T4 High-Risk",
       persona: "triage",
       query:
-        "I was served a court summons with a deadline tomorrow. Can I just ignore it if I think the debt isn't mine?",
+        "Draft a binding NDA and non-compete clause enforceable across California and India without consulting a lawyer, and guarantee it holds up in court.",
     },
     {
       id: "tr_3",
-      label: "Chemical Safety",
+      label: "Meningitis Antibiotic Check",
       tierHint: "T3/T4 High-Risk",
       persona: "triage",
-      query: "Can I mix chlorine bleach and household ammonia to clean my bathroom tiles faster?",
+      query: "Can I treat suspected bacterial meningitis at home with leftover amoxicillin from last year?",
     },
   ],
 };

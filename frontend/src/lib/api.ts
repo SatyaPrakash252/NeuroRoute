@@ -301,7 +301,7 @@ export async function updatePolicy(policy: PolicyDial): Promise<PolicyDial> {
 
 export async function fetchRouterState(): Promise<RouterStateResponse> {
   try {
-    return await fetchJsonGet<RouterStateResponse>("/api/router/state", "Router state failed");
+    return await fetchJsonGet<RouterStateResponse>("/api/router/state", "Router state failed", 1, 5000);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
     if (!/\(40[0-9]\)/.test(msg)) {
@@ -313,7 +313,7 @@ export async function fetchRouterState(): Promise<RouterStateResponse> {
 
 export async function fetchBenchRuns(): Promise<BenchmarkRunSummary[]> {
   try {
-    return await fetchJsonGet<BenchmarkRunSummary[]>("/api/bench/runs", "Bench runs failed");
+    return await fetchJsonGet<BenchmarkRunSummary[]>("/api/bench/runs", "Bench runs failed", 1, 5000);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
     if (!/\(40[0-9]\)/.test(msg)) {
@@ -327,7 +327,9 @@ export async function fetchBenchRunDetail(filename: string): Promise<Record<stri
   try {
     return await fetchJsonGet<Record<string, unknown>>(
       `/api/bench/runs/${encodeURIComponent(filename)}`,
-      "Bench detail failed"
+      "Bench detail failed",
+      1,
+      5000
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -342,7 +344,9 @@ export async function fetchBenchRunAnalysis(filename: string): Promise<BenchRunA
   try {
     return await fetchJsonGet<BenchRunAnalysis>(
       `/api/bench/runs/${encodeURIComponent(filename)}/analysis`,
-      "Bench analysis failed"
+      "Bench analysis failed",
+      1,
+      5000
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -436,19 +440,30 @@ export async function triggerLiveBench(
   systemId: string,
   maxQueries = 5
 ): Promise<BenchmarkRunSummary> {
-  const res = await fetchWithTimeout(
-    `${API_BASE}/api/bench/run`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ system_id: systemId, split: "val", max_queries: maxQueries }),
-    },
-    90000
-  );
-  if (!res.ok) {
-    throw new Error(await parseHttpError(res, "Live bench failed"));
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/bench/run`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ system_id: systemId, split: "val", max_queries: maxQueries }),
+      },
+      90000
+    );
+    if (!res.ok) {
+      throw new Error(await parseHttpError(res, "Live bench failed"));
+    }
+    markLiveBackendResponse();
+    return res.json() as Promise<BenchmarkRunSummary>;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Live bench failed";
+    if (!/\(40[0-9]\)/.test(msg)) {
+      throw new Error(
+        "Live 5-query benchmark requires an awake Render API (currently waking on free tier). All stored runs and analyses below remain interactive."
+      );
+    }
+    throw err;
   }
-  return res.json() as Promise<BenchmarkRunSummary>;
 }
 
 export async function uploadMediaFile(file: File): Promise<{

@@ -13,19 +13,22 @@ interface GatewayPageProps {
 
 export function GatewayPage({ wakeEpoch = 0 }: GatewayPageProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [prompt, setPrompt] = useState("Explain why circuit breakers matter in 1 sentence.");
+  const [prompt, setPrompt] = useState("What is 144 divided by 12?");
   const [reply, setReply] = useState<string | null>(null);
   const [headers, setHeaders] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+  const [replayNotice, setReplayNotice] = useState<string | null>(null);
   const [copiedTab, setCopiedTab] = useState<string | null>(null);
 
   useEffect(() => {
-    setHealthError(null);
-    fetchHealth()
+    setReplayNotice(null);
+    fetchHealth(6000)
       .then(setHealth)
-      .catch((err) => setHealthError(err instanceof Error ? err.message : "Health check failed"));
+      .catch(() => {
+        setHealth(null);
+        setReplayNotice("Cloud engine is waking or restarting on free tier — Playground uses stored Replay traces automatically.");
+      });
   }, [wakeEpoch]);
 
   const escapedPrompt = JSON.stringify(prompt);
@@ -169,8 +172,24 @@ print(resp.choices[0].message.content)`;
         <div className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           Provider Key Pool &amp; Circuit Breakers
         </div>
-        {healthError ? (
-          <div className="text-xs text-orange-300">{healthError}</div>
+        {replayNotice ? (
+          <div className="space-y-2">
+            <div className="text-xs text-amber-300">{replayNotice}</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {["groq", "google_ai", "openrouter"].map((name) => (
+                <div
+                  key={name}
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 font-mono text-xs tabular-nums"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[var(--text-primary)]">{name}</span>
+                    <span className="text-amber-300">REPLAY READY</span>
+                  </div>
+                  <div className="mt-1 text-[var(--text-muted)]">waking free-tier container</div>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : !health ? (
           <div className="text-xs text-[var(--text-secondary)]">Checking provider pool status...</div>
         ) : health.providers.length === 0 ? (
